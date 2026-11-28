@@ -34,9 +34,9 @@ echo   定位      中小学信息技术课 / 机房日常维护
 echo   架构      模块化批处理，注册表驱动菜单
 echo   根目录    %IT_ROOT%
 if "%IT_ADMIN%"=="1" (
-    echo   权限      %C_OK%管理员%C_RST%
+    echo   权限      %C_OK%管理员（动作为原地执行，不再弹窗）%C_RST%
 ) else (
-    echo   权限      %C_WARN%受限（机房维护的写操作不可用）%C_RST%
+    echo   权限      %C_WARN%普通用户（动作执行前按需申请提权）%C_RST%
 )
 echo.
 call "%IT_LIB%\core.bat" :Wait
@@ -66,11 +66,16 @@ if "%IT_VT%"=="1" (
     echo   ANSI 转义    %C_WARN%不可用，界面使用纯文本模式%C_RST%
 )
 powershell -NoProfile -Command "Write-Host ('   PowerShell   ' + $PSVersionTable.PSVersion.ToString())" 2>nul
-if errorlevel 1 echo   PowerShell   %C_ERR%不可用，方向键将退化为数字输入%C_RST%
+if errorlevel 1 echo   PowerShell   %C_ERR%不可用，方向键与提权都将失效%C_RST%
 if "%IT_ADMIN%"=="1" (
-    echo   管理员权限   %C_OK%已取得%C_RST%
+    echo   当前权限     %C_OK%管理员%C_RST%
 ) else (
-    echo   管理员权限   %C_WARN%未取得，机房维护写操作不可用%C_RST%
+    echo   当前权限     %C_WARN%普通用户，需要时会申请提权%C_RST%
+)
+if exist "%IT_LIB%\elevate.bat" if exist "%IT_LIB%\elevate.ps1" (
+    echo   提权组件     %C_OK%已就绪%C_RST%
+) else (
+    echo   提权组件     %C_ERR%缺失：lib\elevate.bat 或 lib\elevate.ps1%C_RST%
 )
 echo   代码页       936（运行时，退出后恢复）
 echo.

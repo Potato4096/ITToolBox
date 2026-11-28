@@ -2,8 +2,11 @@
 rem ================================================================
 rem  modules\lab.bat - 机房维护板块
 rem  面向教师机 / 机房管理员
-rem  写操作统一流程：先列出将要改变的内容 -> 二次确认 -> 执行 -> 报告结果
-rem  所有写操作需要管理员权限，受限模式下直接拒绝并提示
+rem  写操作统一流程：先列出将要改变的内容 -> 二次确认 -> 提权执行 -> 复查结果
+rem  权限：本模块不自己判断权限。凡是需要管理员的动作，执行前调用
+rem        lib\elevate.bat :Run，由提权器决定原地执行还是 UAC 提权。
+rem        因此普通权限下打开本模块、浏览进程、查看防火墙状态都不受影响，
+rem        只有真正动手时才弹一次提权确认。
 rem  模块契约见 modules\system.bat 头部说明
 rem ================================================================
 
@@ -34,19 +37,12 @@ set "S=%IT_MENU_SEL%"
 if "%S%"=="7" goto :EOF
 goto :ACT_%S%
 
-:NeedAdmin
-echo.
-echo   %C_ERR%该操作需要管理员权限，当前为受限模式。%C_RST%
-echo   %C_DESC%请右键选择"以管理员身份运行"，或在启动弹窗中选"是"。%C_RST%
-call "%IT_LIB%\core.bat" :Wait
-goto :Main
-
 rem ================================================================
 rem  1. 结束机房管理软件
-rem     扫描 -> 列出 -> 确认 -> 逐个 taskkill -> 复查
+rem     扫描 -> 列出 -> 确认 -> 一次提权批量结束 -> 复查
+rem     所有 PID 合成一条 taskkill，只弹一次 UAC
 rem ================================================================
 :ACT_1
-if "%IT_ADMIN%"=="0" goto :NeedAdmin
 call "%IT_LIB%\ui.bat" :Header 机房维护 / 结束机房管理软件
 echo.
 echo   %C_DESC%正在扫描运行中的教学管理类进程...%C_RST%
@@ -77,33 +73,37 @@ set "OK="
 set /p "OK=  输入 Y 结束以上全部进程，直接回车取消: "
 if /i not "!OK!"=="Y" goto :ACT_1_Cancel
 
-echo.
-set "KOK=0"
-set "KNG=0"
-for /l %%i in (1,1,!CN!) do (
-    taskkill /F /PID !P_%%i! >nul 2>&1
-    if errorlevel 1 (
-        set /a KNG+=1
-    ) else (
-        set /a KOK+=1
-    )
-)
-echo   %C_OK%已结束 !KOK! 个进程%C_RST%
-if not "!KNG!"=="0" echo   %C_ERR%有 !KNG! 个进程未能结束，可能受系统保护或已自行退出%C_RST%
+rem 组装一条命令：taskkill /F /PID a /PID b ...，交给提权器一次性执行
+set "IT_ELEV_CMD=taskkill /F"
+for /l %%i in (1,1,!CN!) do set "IT_ELEV_CMD=!IT_ELEV_CMD! /PID !P_%%i!"
+call "%IT_LIB%\elevate.bat" :Run
+if errorlevel 1 goto :ACT_1_Abort
 
 rem 复查：重新扫描一次，看是否还有残留
 powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\lab.ps1" -Action scan -ListFile "%IT_DATA%\classroom-apps.txt" > "%SCAN%" 2>nul
 set "REM=0"
 if exist "%SCAN%" for /f "usebackq tokens=1" %%a in ("%SCAN%") do set /a REM+=1
+set /a KILLED=CN-REM
+
 echo.
-if "!REM!"=="0" (
-    echo   %C_OK%复查通过：已无匹配进程。%C_RST%
-) else (
-    echo   %C_WARN%复查发现仍有 !REM! 个进程在运行。%C_RST%
-    echo   %C_DESC%这类软件通常由守护服务拉起，几秒内会自行重建。%C_RST%
-    echo   %C_DESC%需要彻底停用，请在服务管理器中停用对应服务。%C_RST%
-)
+if "!REM!"=="0" goto :ACT_1_AllKilled
+echo   %C_WARN%仍有 !REM! 个进程在运行（本轮结束 !KILLED! 个）。%C_RST%
+echo   %C_DESC%这类软件通常由守护服务拉起，几秒内会自行重建。%C_RST%
+echo   %C_DESC%需要彻底停用，请在服务管理器中停用对应服务。%C_RST%
+goto :ACT_1_End
+
+:ACT_1_AllKilled
+echo   %C_OK%已结束全部 !CN! 个进程，复查无残留。%C_RST%
+
+:ACT_1_End
 echo.
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:ACT_1_Abort
+echo.
+echo   %C_WARN%操作未完成，进程仍在运行。%C_RST%
+echo   %C_DESC%可能原因：提权申请被取消，或该进程受系统保护。%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
@@ -126,9 +126,9 @@ goto :Main
 rem ================================================================
 rem  2. 结束指定进程
 rem     输入序号（1-20）/ 进程名 / PID，三者自动判别
+rem     列表读取不需要权限，只有最后的 taskkill 需要
 rem ================================================================
 :ACT_2
-if "%IT_ADMIN%"=="0" goto :NeedAdmin
 call "%IT_LIB%\ui.bat" :Header 机房维护 / 结束指定进程
 echo.
 echo   %C_DESC%按内存占用排序的前 20 个进程：%C_RST%
@@ -163,20 +163,17 @@ if "!PDIG!"=="1" if !PTMP! geq 1 if !PTMP! leq !PN! set "PMODE=idx"
 if "!PMODE!"=="idx" goto :ACT_2_R_Idx
 if "!PMODE!"=="pid" goto :ACT_2_R_Pid
 set "PNAME=!PSEL!"
-set "PHOW=/IM"
 set "PDESC=进程名 !PNAME!"
 goto :ACT_2_Ask
 
 :ACT_2_R_Idx
 for %%k in (!PTMP!) do set "PNAME=!PN_%%k!"
 for %%k in (!PTMP!) do set "PPID=!PP_%%k!"
-set "PHOW=/PID"
 set "PDESC=!PNAME!   PID !PPID!"
 set "PNAME=!PPID!"
 goto :ACT_2_Ask
 
 :ACT_2_R_Pid
-set "PHOW=/PID"
 set "PNAME=!PTMP!"
 set "PDESC=PID !PTMP!"
 goto :ACT_2_Ask
@@ -188,16 +185,29 @@ set "OK="
 set /p "OK=  输入 Y 确认: "
 if /i not "!OK!"=="Y" goto :ACT_2_Cancel
 echo.
-taskkill /F !PHOW! "!PNAME!" >nul 2>&1
+
+if /i "!PMODE!"=="name" goto :ACT_2_CmdName
+set "IT_ELEV_CMD=taskkill /F /PID !PNAME!"
+goto :ACT_2_Run
+
+:ACT_2_CmdName
+rem 不能写成 set "X=taskkill /F /IM "!PNAME!""：内外两层引号会互相截断，
+rem 实测会变成 taskkill /F /IM Compression"。去掉外层引号即可。
+set IT_ELEV_CMD=taskkill /F /IM "!PNAME!"
+
+:ACT_2_Run
+call "%IT_LIB%\elevate.bat" :Run
 if errorlevel 1 goto :ACT_2_Fail
+echo.
 echo   %C_OK%已结束：!PDESC!%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 :ACT_2_Fail
-echo   %C_ERR%未能结束：!PDESC!%C_RST%
-echo   %C_DESC%常见原因：名称拼写不符、进程已退出、或该进程受系统保护。%C_RST%
-echo   %C_DESC%系统关键进程无法结束属于正常现象，请勿强行处理。%C_RST%
+echo.
+echo   %C_WARN%未能结束：!PDESC!%C_RST%
+echo   %C_DESC%可能原因：提权申请被取消、名称拼写不符、进程已退出，%C_RST%
+echo   %C_DESC%或该进程受系统保护。系统关键进程无法结束属于正常现象。%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
@@ -218,11 +228,21 @@ netsh advfirewall %* > "%FWF%" 2>&1
 if exist "%FWF%" powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\show.ps1" -File "%FWF%"
 exit /b 0
 
+rem 检查指定放行规则是否存在：存在返回 0，不存在返回 1
+rem 只匹配规则名中的 ASCII 部分，不依赖系统语言
+rem 用法：call :FWCheck In
+:FWCheck
+set "FWF=%TEMP%\itb_fwcheck.txt"
+if exist "%FWF%" del /f /q "%FWF%" >nul 2>&1
+netsh advfirewall firewall show rule name="ITToolBox-AllowAll-%~1" > "%FWF%" 2>&1
+findstr /c:"ITToolBox-AllowAll-%~1" "%FWF%" >nul 2>&1
+exit /b %errorlevel%
+
 rem ================================================================
 rem  3. 一键放行防火墙（保留防护，只加放行规则）
+rem     四条 netsh 合成一条提权命令，只弹一次 UAC
 rem ================================================================
 :ACT_3
-if "%IT_ADMIN%"=="0" goto :NeedAdmin
 call "%IT_LIB%\ui.bat" :Header 机房维护 / 一键放行防火墙
 echo.
 echo   将添加两条 Windows 防火墙规则，允许全部入站与出站连接：
@@ -237,18 +257,33 @@ set "OK="
 set /p "OK=  输入 Y 执行，直接回车取消: "
 if /i not "!OK!"=="Y" goto :Main
 
+set "IT_ELEV_CMD=netsh advfirewall firewall delete rule name=ITToolBox-AllowAll-In & netsh advfirewall firewall add rule name=ITToolBox-AllowAll-In dir=in action=allow protocol=any profile=any & netsh advfirewall firewall delete rule name=ITToolBox-AllowAll-Out & netsh advfirewall firewall add rule name=ITToolBox-AllowAll-Out dir=out action=allow protocol=any profile=any"
+call "%IT_LIB%\elevate.bat" :Run
+if errorlevel 1 goto :ACT_3_Fail
+
+call :FWCheck In
+set "INOK=%errorlevel%"
+call :FWCheck Out
+set "OUTOK=%errorlevel%"
+
 echo.
-netsh advfirewall firewall delete rule name="ITToolBox-AllowAll-In" >nul 2>&1
-netsh advfirewall firewall add rule name="ITToolBox-AllowAll-In" dir=in action=allow protocol=any profile=any >nul 2>&1
-if errorlevel 1 (echo   %C_ERR%入站规则添加失败%C_RST%) else (echo   %C_OK%入站规则已添加%C_RST%)
+if "%INOK%%OUTOK%"=="00" goto :ACT_3_OK
+echo   %C_WARN%规则未全部生效，请查看上方命令输出，或确认是否取消了提权。%C_RST%
+goto :ACT_3_Show
 
-netsh advfirewall firewall delete rule name="ITToolBox-AllowAll-Out" >nul 2>&1
-netsh advfirewall firewall add rule name="ITToolBox-AllowAll-Out" dir=out action=allow protocol=any profile=any >nul 2>&1
-if errorlevel 1 (echo   %C_ERR%出站规则添加失败%C_RST%) else (echo   %C_OK%出站规则已添加%C_RST%)
+:ACT_3_OK
+echo   %C_OK%两条放行规则均已生效。%C_RST%
 
+:ACT_3_Show
 echo.
 echo   %C_DESC%当前三档配置状态：%C_RST%
 call :FWShow show allprofiles state
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:ACT_3_Fail
+echo.
+echo   %C_WARN%放行未执行，防火墙规则未改动。%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
@@ -273,7 +308,6 @@ rem ================================================================
 rem  5. 临时关闭防火墙
 rem ================================================================
 :ACT_5
-if "%IT_ADMIN%"=="0" goto :NeedAdmin
 call "%IT_LIB%\ui.bat" :Header 机房维护 / 临时关闭防火墙
 echo.
 echo   %C_WARN%关闭后本机不再拦截任何入站连接，仅在排障时短暂使用。%C_RST%
@@ -283,11 +317,19 @@ set "OK="
 set /p "OK=  输入 Y 关闭全部三档配置，直接回车取消: "
 if /i not "!OK!"=="Y" goto :Main
 
+set "IT_ELEV_CMD=netsh advfirewall set allprofiles state off"
+call "%IT_LIB%\elevate.bat" :Run
+if errorlevel 1 goto :ACT_5_Fail
+
 echo.
-netsh advfirewall set allprofiles state off >nul 2>&1
-if errorlevel 1 (echo   %C_ERR%设置失败，请确认是否以管理员身份运行%C_RST%) else (echo   %C_OK%已关闭全部三档配置%C_RST%)
-echo.
+echo   %C_OK%已下发改动，当前状态：%C_RST%
 call :FWShow show allprofiles state
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:ACT_5_Fail
+echo.
+echo   %C_WARN%关闭未执行，防火墙配置未改动。%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
@@ -295,7 +337,6 @@ rem ================================================================
 rem  6. 恢复防火墙默认
 rem ================================================================
 :ACT_6
-if "%IT_ADMIN%"=="0" goto :NeedAdmin
 call "%IT_LIB%\ui.bat" :Header 机房维护 / 恢复防火墙默认
 echo.
 echo   将执行两步：
@@ -306,14 +347,32 @@ set "OK="
 set /p "OK=  输入 Y 执行，直接回车取消: "
 if /i not "!OK!"=="Y" goto :Main
 
-echo.
-netsh advfirewall firewall delete rule name="ITToolBox-AllowAll-In" >nul 2>&1
-netsh advfirewall firewall delete rule name="ITToolBox-AllowAll-Out" >nul 2>&1
-echo   %C_OK%放行规则已清理%C_RST%
+set "IT_ELEV_CMD=netsh advfirewall firewall delete rule name=ITToolBox-AllowAll-In & netsh advfirewall firewall delete rule name=ITToolBox-AllowAll-Out & netsh advfirewall set allprofiles state on"
+call "%IT_LIB%\elevate.bat" :Run
+if errorlevel 1 goto :ACT_6_Fail
 
-netsh advfirewall set allprofiles state on >nul 2>&1
-if errorlevel 1 (echo   %C_ERR%开启防火墙失败%C_RST%) else (echo   %C_OK%防火墙已开启%C_RST%)
+call :FWCheck In
+set "INOK=%errorlevel%"
+call :FWCheck Out
+set "OUTOK=%errorlevel%"
+
 echo.
+if "%INOK%%OUTOK%"=="11" goto :ACT_6_OK
+echo   %C_WARN%规则可能未完全清理，请查看下方状态确认。%C_RST%
+goto :ACT_6_Show
+
+:ACT_6_OK
+echo   %C_OK%放行规则已清理。%C_RST%
+
+:ACT_6_Show
+echo.
+echo   %C_DESC%当前三档配置状态：%C_RST%
 call :FWShow show allprofiles state
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:ACT_6_Fail
+echo.
+echo   %C_WARN%恢复未执行，防火墙配置未改动。%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
