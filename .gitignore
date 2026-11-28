@@ -1,0 +1,12 @@
+# 运行日志与临时文件
+*.log
+*.tmp
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# WorkBuddy 工作区数据
+.workbuddy/
