@@ -1,0 +1,7 @@
+# 行尾统一为 CRLF：cmd 解析器对 LF 的 .bat 会解析错乱（标签失效、括号块报错）
+* text=auto eol=crlf
+
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.txt text eol=crlf
+*.md  text eol=crlf
