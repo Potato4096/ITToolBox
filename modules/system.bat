@@ -9,15 +9,16 @@ rem    4) 最后一项固定为"返回主菜单"，不设 IT_TARGET
 rem ================================================================
 
 set "IT_MENU_TITLE=系统信息"
-set "IT_MENU_HINT=查看本机软硬件与环境配置"
+set "IT_MENU_HINT=查看本机系统版本、账户与运行环境"
+
 set "IT_MENU_COUNT=4"
 
 set "IT_MENU_1_NAME=系统版本"
-set "IT_MENU_1_DESC=Windows 版本 / 计算机名 / 登录用户"
-set "IT_MENU_2_NAME=硬件概况"
-set "IT_MENU_2_DESC=CPU / 内存 / 磁盘容量"
+set "IT_MENU_1_DESC=Windows 版本 / 安装时间 / 开机时长"
+set "IT_MENU_2_NAME=计算机与账户"
+set "IT_MENU_2_DESC=计算机名 / 工作组或域 / 登录用户 / 权限"
 set "IT_MENU_3_NAME=环境变量"
-set "IT_MENU_3_DESC=常用路径与运行环境"
+set "IT_MENU_3_DESC=常用路径与 PATH 条目"
 set "IT_MENU_4_NAME=返回主菜单"
 set "IT_MENU_4_DESC="
 
@@ -30,20 +31,14 @@ goto :ACT_%S%
 
 :ACT_1
 call "%IT_LIB%\ui.bat" :Header 系统信息 / 系统版本
+powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\info.ps1" -Section os
 echo.
-echo   计算机名   %COMPUTERNAME%
-echo   登录用户   %USERNAME%
-echo   处理器架构 %PROCESSOR_ARCHITECTURE%
-for /f "tokens=*" %%v in ('ver') do echo   %%v
-echo.
-echo   %C_DESC%命令行解释器  %COMSPEC%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 :ACT_2
-call "%IT_LIB%\ui.bat" :Header 系统信息 / 硬件概况
-echo.
-powershell -NoProfile -Command "$c=Get-CimInstance Win32_Processor | Select-Object -First 1; $m=(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB; Write-Host ('   CPU        ' + $c.Name.Trim()); Write-Host ('   逻辑核心   ' + (Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum); Write-Host ('   内存       ' + [math]::Round($m,1) + ' GB'); Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { Write-Host ('   磁盘 ' + $_.DeviceID + '   ' + [math]::Round($_.Size/1GB,1) + ' GB 可用 ' + [math]::Round($_.FreeSpace/1GB,1) + ' GB') }"
+call "%IT_LIB%\ui.bat" :Header 系统信息 / 计算机与账户
+powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\info.ps1" -Section account
 echo.
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
@@ -51,13 +46,15 @@ goto :Main
 :ACT_3
 call "%IT_LIB%\ui.bat" :Header 系统信息 / 环境变量
 echo.
-echo   USERPROFILE  %USERPROFILE%
-echo   TEMP         %TEMP%
-echo   SystemRoot   %SystemRoot%
+echo   用户目录     %USERPROFILE%
+echo   临时目录     %TEMP%
+echo   系统目录     %SystemRoot%
+echo   命令行       %COMSPEC%
+echo   处理器架构   %PROCESSOR_ARCHITECTURE%
 echo.
 echo   %C_DESC%PATH 条目数：%C_RST%
 powershell -NoProfile -Command "('   ' + ($env:PATH -split ';' | Where-Object { $_ }).Count)"
 echo.
-echo   %C_DESC%完整路径可在命令行执行 set PATH 查看%C_RST%
+echo   %C_DESC%需要完整 PATH 时，可在命令行执行 set PATH 查看%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
