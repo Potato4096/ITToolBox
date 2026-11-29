@@ -1,21 +1,23 @@
 @echo off
 rem ================================================================
-rem  modules\settings.bat - 设置与关于
-rem  模块契约见 modules\system.bat 头部说明
+rem  modules\settings.bat - settings and about
+rem  Module contract: see the header of modules\system.bat.
+rem  Must stay pure ASCII: see the encoding note in ITToolBox.bat.
 rem ================================================================
 
-set "IT_MENU_TITLE=设置与关于"
-set "IT_MENU_HINT=版本、操作方式与运行环境"
+set "IT_MENU_TITLE=%L_ST_TITLE%"
+set "IT_MENU_HINT=%L_ST_HINT%"
 
 set "IT_MENU_COUNT=4"
 
-set "IT_MENU_1_NAME=版本信息"
-set "IT_MENU_1_DESC=工具箱版本、所在路径与当前权限"
-set "IT_MENU_2_NAME=操作方式"
-set "IT_MENU_2_DESC=当前生效的菜单操作方式"
-set "IT_MENU_3_NAME=运行环境自检"
-set "IT_MENU_3_DESC=检测系统版本、依赖组件与数据文件"
-set "IT_MENU_4_NAME=返回主菜单"
+set "IT_MENU_1_NAME=%L_ST_1N%"
+set "IT_MENU_1_DESC=%L_ST_1D%"
+set "IT_MENU_2_NAME=%L_ST_2N%"
+set "IT_MENU_2_DESC=%L_ST_2D%"
+set "IT_MENU_3_NAME=%L_ST_3N%"
+set "IT_MENU_3_DESC=%L_ST_3D%"
+set "IT_MENU_4_NAME=%L_MAIN%"
+set "IT_MENU_4_KEY=B"
 set "IT_MENU_4_DESC="
 
 :Main
@@ -26,113 +28,119 @@ if "%S%"=="4" goto :EOF
 goto :ACT_%S%
 
 :ACT_1
-call "%IT_LIB%\ui.bat" :Header 设置与关于 / 版本信息
+call "%IT_LIB%\ui.bat" :Header "%L_ST_TITLE% / %L_ST_1N%"
 echo.
-echo   名称      ITToolBox（信息技术工具箱）
-echo   版本      v%IT_VERSION%
-echo   定位      中小学信息技术课 / 机房日常维护
-echo   架构      模块化批处理，注册表驱动菜单
-echo   兼容      Windows XP 至 Windows 11
-echo   根目录    %IT_ROOT%
-echo   运行系统  Windows %IT_OS_NAME%（%IT_OS_VER%）
+echo   %L_ST_NAME%	%L_ST_NAME_V%
+echo   %L_ST_VER%	v%IT_VERSION%
+echo   %L_ST_ROLE%	%L_ST_ROLE_V%
+echo   %L_ST_ARCH%	%L_ST_ARCH_V%
+echo   %L_ST_COMPAT%	Windows XP - 11
+echo   %L_ST_ROOT%	%IT_ROOT%
+echo   %L_ST_SYS%	Windows %IT_OS_NAME% (%IT_OS_VER%)
 if "%IT_ADMIN%"=="1" (
-    echo   权限      %C_OK%管理员（动作为原地执行，不再弹窗）%C_RST%
+    echo   %L_ST_PERM%	%C_OK%%L_ST_PERM_ADMIN%%C_RST%
 ) else (
-    echo   权限      %C_WARN%普通用户（动作执行前按需申请提权）%C_RST%
+    echo   %L_ST_PERM%	%C_WARN%%L_ST_PERM_USER%%C_RST%
 )
 echo.
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 :ACT_2
-call "%IT_LIB%\ui.bat" :Header 设置与关于 / 操作方式
+call "%IT_LIB%\ui.bat" :Header "%L_ST_TITLE% / %L_ST_2N%"
 echo.
 if /i "%IT_KEYMODE%"=="keys" goto :ACT_2_Keys
 
-echo   当前模式   %C_NAME%单键直选%C_RST%（本系统未使用 PowerShell）
+echo   %L_ST_MODE%	%C_NAME%%L_ST_MODE_CHOICE%%C_RST%
 echo.
-echo   %C_NAME%数字键%C_RST%      按对应编号立即进入，不需要回车
-echo   %C_NAME%0%C_RST%           返回上一级菜单
+echo   %C_NAME%%L_ST_M_KEY%%C_RST%      %L_ST_M_KEYD%
+echo   %C_NAME%%L_ST_M_ZERO%%C_RST%      %L_ST_M_ZEROD%
 echo.
-echo   %C_DESC%这种方式只用系统自带的 choice 命令，XP 到 11 都能用。%C_RST%
-echo   %C_DESC%如果希望用方向键移动，可在启动前执行：%C_RST%
-echo   %C_DESC%  set IT_KEYMODE_FORCE=keys%C_RST%
-echo   %C_DESC%（需要系统里有 PowerShell）%C_RST%
+echo   %C_DESC%%L_ST_M_NOTE1%%C_RST%
+echo   %C_DESC%%L_ST_M_NOTE2%%C_RST%
 echo.
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 :ACT_2_Keys
-echo   当前模式   %C_NAME%方向键%C_RST%（本系统检测到 PowerShell）
+echo   %L_ST_MODE%	%C_NAME%%L_ST_MODE_KEYS%%C_RST%
 echo.
-echo   %C_NAME%上下方向键%C_RST%      在同级菜单项之间移动选中
-echo   %C_NAME%Enter%C_RST%           确认并进入选中项
-echo   %C_NAME%数字键%C_RST%          直接选中对应编号并进入
-echo   %C_NAME%Esc / 左方向键%C_RST%  返回上一级菜单
-echo   %C_NAME%Home / End%C_RST%      跳到首项 / 末项
-echo   %C_NAME%q%C_RST%               退出当前菜单层
+echo   %C_NAME%%L_ST_M_UD%%C_RST%      %L_ST_M_UDD%
+echo   %C_NAME%%L_ST_M_EN%%C_RST%      %L_ST_M_END%
+echo   %C_NAME%%L_ST_M_KEY%%C_RST%      %L_ST_M_KEYD%
+echo   %C_NAME%%L_ST_M_ESC%%C_RST%      %L_ST_M_ESCD%
+echo   %C_NAME%%L_ST_M_HE%%C_RST%      %L_ST_M_HED%
 echo.
-echo   %C_DESC%想改用单键直选（不再启动 PowerShell）时，%C_RST%
-echo   %C_DESC%可在启动前执行：set IT_KEYMODE_FORCE=choice%C_RST%
+echo   %C_DESC%%L_ST_M_NOTE3%%C_RST%
 echo.
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 :ACT_3
-call "%IT_LIB%\ui.bat" :Header 设置与关于 / 运行环境自检
+call "%IT_LIB%\ui.bat" :Header "%L_ST_TITLE% / %L_ST_3N%"
 echo.
-echo   系统版本     Windows %IT_OS_NAME%（%IT_OS_VER%  内部版本 %IT_OS_BUILD%）
+echo   %L_ST_SYSVER%	Windows %IT_OS_NAME% (%IT_OS_VER%  build %IT_OS_BUILD%)
 if "%IT_VT%"=="1" (
-    echo   终端配色     %C_OK%可用，界面启用颜色%C_RST%
+    echo   %L_ST_COLOR%	%C_OK%%L_ST_COLOR_ON%%C_RST%
 ) else (
-    echo   终端配色     %C_WARN%不可用，界面使用纯文本模式%C_RST%
+    echo   %L_ST_COLOR%	%C_WARN%%L_ST_COLOR_OFF%%C_RST%
 )
 if /i "%IT_KEYMODE%"=="keys" (
-    echo   输入方式     方向键（PowerShell）
+    echo   %L_ST_INPUT%	%L_ST_INPUT_KEYS%
 ) else (
-    echo   输入方式     单键直选（choice.exe，无需 PowerShell）
+    echo   %L_ST_INPUT%	%L_ST_INPUT_CHOICE%
 )
 if exist "%SystemRoot%\System32\choice.exe" (
-    echo   choice       %C_OK%已就绪%C_RST%
+    echo   choice       %C_OK%%L_ST_OK%%C_RST%
 ) else (
-    echo   choice       %C_ERR%缺失，菜单将退化为输入编号后回车%C_RST%
+    echo   choice       %C_ERR%%L_ST_CHOICE_NO%%C_RST%
 )
 if exist "%SystemRoot%\System32\tasklist.exe" (
-    echo   tasklist     %C_OK%已就绪，可列举进程%C_RST%
+    echo   tasklist     %C_OK%%L_ST_TL_OK%%C_RST%
 ) else (
-    echo   tasklist     %C_WARN%缺失（XP 家庭版常见），进程列举不可用%C_RST%
+    echo   tasklist     %C_WARN%%L_ST_TL_NO%%C_RST%
 )
 if exist "%SystemRoot%\System32\cscript.exe" (
-    echo   脚本宿主     %C_OK%cscript 已就绪%C_RST%
+    echo   cscript      %C_OK%%L_ST_CS_OK%%C_RST%
 ) else (
-    echo   脚本宿主     %C_ERR%cscript 缺失，将无法申请管理员权限%C_RST%
+    echo   cscript      %C_ERR%%L_ST_CS_NO%%C_RST%
 )
 if exist "%IT_LIB%\elevate.bat" if exist "%IT_LIB%\elevate.vbs" (
-    echo   提权组件     %C_OK%已就绪%C_RST%
+    echo   i18n         %C_OK%%L_ST_OK%%C_RST%
 ) else (
-    echo   提权组件     %C_ERR%缺失：lib\elevate.bat 或 lib\elevate.vbs%C_RST%
+    echo   i18n         %C_ERR%%L_ST_NO%%C_RST%
+)
+if exist "%IT_LIB%\elevate.bat" if exist "%IT_LIB%\elevate.vbs" (
+    echo   elevate      %C_OK%%L_ST_OK%%C_RST%
+) else (
+    echo   elevate      %C_ERR%%L_ST_ELEV_NO%%C_RST%
 )
 if exist "%IT_LIB%\info.bat" (
-    echo   信息采集     %C_OK%已就绪%C_RST%
+    echo   info         %C_OK%%L_ST_OK%%C_RST%
 ) else (
-    echo   信息采集     %C_ERR%缺失：lib\info.bat%C_RST%
+    echo   info         %C_ERR%%L_ST_INFO_NO%%C_RST%
 )
 if exist "%IT_LIB%\power.bat" (
-    echo   电源组件     %C_OK%已就绪%C_RST%
+    echo   power        %C_OK%%L_ST_OK%%C_RST%
 ) else (
-    echo   电源组件     %C_ERR%缺失：lib\power.bat%C_RST%
+    echo   power        %C_ERR%%L_ST_PW_NO%%C_RST%
 )
 if exist "%IT_DATA%\classroom-apps.txt" (
-    echo   进程清单     %C_OK%已就绪%C_RST%
+    echo   applist      %C_OK%%L_ST_OK%%C_RST%
 ) else (
-    echo   进程清单     %C_ERR%缺失：data\classroom-apps.txt%C_RST%
+    echo   applist      %C_ERR%%L_ST_APPS_NO%%C_RST%
+)
+if exist "%IT_I18N_DIR%\%IT_LANG%.bat" (
+    echo   %L_ST_LANG_N%	%C_OK%%IT_LANG%%C_RST%
+) else (
+    echo   %L_ST_LANG_N%	%C_ERR%%L_ST_LANG_NO%%C_RST%
 )
 if "%IT_ADMIN%"=="1" (
-    echo   当前权限     %C_OK%管理员%C_RST%
+    echo   %L_ST_CURPERM%	%C_OK%%L_ST_ADMIN%%C_RST%
 ) else (
-    echo   当前权限     %C_WARN%普通用户，需要时会申请提权%C_RST%
+    echo   %L_ST_CURPERM%	%C_WARN%%L_ST_STD%%C_RST%
 )
-echo   运行代码页   936（退出时自动恢复原值）
+echo   %L_ST_CP%	%L_ST_CP_V%
 echo.
 call "%IT_LIB%\core.bat" :Wait
 goto :Main

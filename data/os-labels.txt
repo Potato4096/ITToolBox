@@ -1,0 +1,23 @@
+; ================================================================
+;  data/os-labels.txt - systeminfo 标签对照表
+;
+;  systeminfo 的行标签由操作系统语言决定，与界面语言无关，
+;  所以这里把已知的几种语言并列，用竖线分隔，任一命中即可。
+;  值 = 标签候选，顺序无所谓；找不到就显示「未获取 / not available」。
+;
+;  注意：这里不是批处理，是 lib\info.bat 用 for /f 读的数据文件，
+;  可以放心用 UTF-8 与任意语言文字。
+;  需要支持其他语言的 Windows 时，在对应行后面再补一段即可。
+; ================================================================
+
+; 物理内存总量
+MEM_TOTAL=物理内存总量|Total Physical Memory
+
+; 可用的物理内存
+MEM_FREE=可用的物理内存|Available Physical Memory
+
+; 系统初始安装日期
+INSTALL=初始安装日期|Original Install Date
+
+; 上次启动时间
+BOOT=系统启动时间|System Boot Time

@@ -1,21 +1,25 @@
 @echo off
 rem ================================================================
-rem  menu.bat - 菜单引擎
-rem  职责：渲染菜单 -> 读键 -> 更新选中序号 -> 回传结果（含数字直选）
-rem  输入：IT_MENU_COUNT / IT_MENU_n_NAME / IT_MENU_n_DESC
-rem        IT_MENU_TITLE / IT_MENU_HINT
-rem  输出：IT_MENU_SEL    = 选中项序号（1 起）
-rem        IT_MENU_RESULT = OK（确认） / BACK（返回上一层）
-rem  约束：本文件不执行任何业务逻辑，只决定"选哪一个"。
+rem  menu.bat - menu engine
+rem  Job: draw -> read one key -> update the selection -> report the result
+rem  Input : IT_MENU_COUNT / IT_MENU_n_NAME / _DESC / _KEY / _GROUP
+rem          IT_MENU_TITLE / IT_MENU_HINT
+rem  Output: IT_MENU_SEL    selected index (1 based)
+rem          IT_MENU_RESULT = OK (confirmed) / BACK (leave this level)
+rem  This file runs no business logic, it only decides WHICH item is picked.
 rem
-rem  关于输入引擎：按键的具体来源由 input.bat 决定（方向键 / 单键直选 /
-rem  输入编号兜底），三者都归一化为同一套键码，因此本文件不区分引擎。
-rem  唯一区别是只有方向键有"移动选中"的概念，绘制时传 0 让界面不高亮。
+rem  The key source is decided by input.bat (arrow keys / single key /
+rem  typed value); all three normalise to the same key codes, so this file
+rem  does not branch on the engine. The only difference is that "moving a
+rem  selection" exists solely for arrow keys, so drawing passes 0 there.
 rem
-rem  注意：本文件故意不使用 setlocal，因为内部会调用 input.bat，一旦在
-rem        这里 setlocal/endlocal，子调用里写入的变量会被回滚成调用前的空值，
-rem        导致按键脚本状态丢失。所有对外变量统一用 IT_ 前缀，
-rem        延迟展开开关由入口脚本设置并被继承。
+rem  Deliberately NOT wrapped in setlocal: it calls input.bat, and a
+rem  setlocal here would roll back what the child wrote (endlocal restores
+rem  the environment captured at setlocal time), losing key state. All
+rem  exported variables carry the IT_ prefix; delayed expansion is enabled
+rem  by the entry script and inherited.
+rem
+rem  Must stay pure ASCII: see the encoding note in ITToolBox.bat.
 rem ================================================================
 
 if /i not "%~1"==":Run" exit /b 0
@@ -29,7 +33,8 @@ set "IT_RESULT="
 set "IT_EMPTY=0"
 
 :Loop
-rem 方向键引擎才画高亮；单键直选按一下就进去了，高亮只会误导
+rem Only the arrow key engine highlights; single key mode jumps straight
+rem in, so a highlight would just mislead.
 set "IT_DRAWSEL=%IT_SEL%"
 if /i not "%IT_KEYMODE%"=="keys" set "IT_DRAWSEL=0"
 call "%~dp0ui.bat" :Draw %IT_DRAWSEL%
@@ -56,7 +61,7 @@ if /i "!K!"=="ESC"   (set "IT_RESULT=BACK" & goto :Done)
 if /i "!K!"=="LEFT"  (set "IT_RESULT=BACK" & goto :Done)
 if /i "!K!"=="QUIT"  (set "IT_RESULT=BACK" & goto :Done)
 
-rem 数字键直选：D1-D9
+rem Direct pick: D1-D11, the number is the menu index, not the key glyph
 if /i "!K:~0,1!"=="D" (
     set "IT_N=!K:~1!"
     if !IT_N! geq 1 if !IT_N! leq %IT_CNT% (
@@ -66,23 +71,23 @@ if /i "!K:~0,1!"=="D" (
     )
 )
 
-rem 无法读取原始按键时（标准输入被重定向，或 choice 不可用），
-rem 退化为"输入编号后回车"，保证脚本在非交互环境下仍可自动跑通
+rem No raw key available (stdin redirected, or choice missing): fall back
+rem to "type the index and press Enter" so scripts still run headless.
 if /i "!K!"=="FALLBACK" goto :Fallback
 goto :Loop
 
 :Fallback
 echo.
-echo   请输入编号并回车，或直接按 q 返回
+echo   %L_FB_PROMPT%
 set "IT_N="
 set /p "IT_N=> "
 if defined IT_N goto :FallbackParse
-rem 连续三次空输入说明输入已经结束（例如重定向文件读到底），此时返回。
-rem 注意这里不再重绘菜单：输入已经结束，重绘只会刷屏。
+rem Three empty reads in a row means the input is exhausted (redirection
+rem hit EOF). Return, and do not redraw: that would only scroll the screen.
 set /a IT_EMPTY+=1
 if !IT_EMPTY! geq 3 (
     echo.
-    echo   输入已结束，返回上一层。
+    echo   %L_FB_END%
     set "IT_RESULT=BACK"
     goto :Done
 )
@@ -91,13 +96,16 @@ goto :Fallback
 :FallbackParse
 set "IT_EMPTY=0"
 set "IT_N=!IT_N: =!"
-if /i "!IT_N!"=="q" (set "IT_RESULT=BACK" & goto :Done)
-set /a "IT_N2=!IT_N!" 2>nul
-if defined IT_N2 if !IT_N2! geq 1 if !IT_N2! leq !IT_CNT! (
-    set "IT_SEL=!IT_N2!"
-    set "IT_RESULT=OK"
-    goto :Done
+rem 0 always means "back"
+if "!IT_N!"=="0" (set "IT_RESULT=BACK" & goto :Done)
+rem Look the input up against each item key, so digits and the letter keys
+rem of the tools group behave the same way.
+for /l %%i in (1,1,%IT_CNT%) do (
+    set "KY=!IT_MENU_%%i_KEY!"
+    if not defined KY set "KY=%%i"
+    if /i "!IT_N!"=="!KY!" (set "IT_SEL=%%i" & set "IT_RESULT=OK")
 )
+if defined IT_RESULT goto :Done
 goto :Loop
 
 :Done

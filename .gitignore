@@ -2,6 +2,10 @@
 *.log
 *.tmp
 
+# 运行期状态（记住的语言选择等，各人不同，不进仓库）
+data/config.txt
+tools/out.txt
+
 # 编辑器 / 系统
 .vscode/
 .idea/

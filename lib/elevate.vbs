@@ -1,30 +1,34 @@
 ' ================================================================
-'  elevate.vbs - 提权器内核
-'  职责：保证一条命令在管理员上下文执行完毕，并回传它的退出码。
-'        不含任何业务逻辑，命令内容全部由调用方通过环境变量传入。
+'  elevate.vbs - elevation engine
+'  Job: run one command in an administrator context and hand back
+'       its exit code. Contains no business logic - the command is
+'       always supplied by the caller through an environment variable.
 '
-'  输入（环境变量，由 elevate.bat 设置）：
-'    IT_ELEV_CMD   要执行的命令串，可用 & 串联多条
-'    IT_ELEV_OUT   命令输出写入的文件
-'    IT_ADMIN      1 = 当前已是管理员，0 = 普通权限
-'    IT_ROOT       工作目录（工具箱根目录）
+'  Input (environment variables, set by elevate.bat):
+'    IT_ELEV_CMD   command string, several commands may be joined with &
+'    IT_ELEV_OUT   file the command output is written to
+'    IT_ADMIN      1 = already elevated, 0 = standard user
+'    IT_ROOT       working directory (toolbox root)
 '
-'  退出码：
-'    命令自身的退出码 / 1223 = 用户取消了 UAC / 9009 = 自身异常
+'  Exit code:
+'    the command's own exit code / 1223 = UAC cancelled / 9009 = internal error
 '
-'  实现要点：
-'    1) 命令写进一个临时 .bat，而不是拼成一行交给 cmd。
-'       命令里可能带引号（进程名、路径），拼进命令行时引号层数极难对齐；
-'       写进文件后由 cmd 自己解析，天然正确。
-'    2) 输出重定向挂在 call :__RUN 上，而不是挂在命令本身上。
-'       这样命令里用 & 串联的多条语句会全部写进同一个文件，
-'       也不会因为命令里出现括号而破坏重定向块。
-'    3) ShellExecute 提权是异步的、拿不到退出码，所以让临时 bat 在最后
-'       把 %errorlevel% 写进 done 文件，本脚本轮询该文件得知执行结束。
-'    4) 不用 PowerShell：Vista 之前的系统通常没有 PowerShell，
-'       而 WSH 从 Windows 98 起就是系统自带组件，XP 到 11 全覆盖。
+'  How it works:
+'    1) The command goes into a temporary .bat instead of being pasted
+'       onto one command line. Commands carry quotes (image names,
+'       paths) and nested quoting is nearly impossible to align by
+'       hand; letting cmd parse a file gets it right for free.
+'    2) Output redirection is attached to "call :__RUN", not to the
+'       command itself, so commands joined with & all land in the same
+'       file and parentheses inside the command cannot break it.
+'    3) ShellExecute elevation is asynchronous and returns no exit
+'       code, so the temporary bat writes %errorlevel% into a done
+'       file and this script polls for it.
+'    4) No PowerShell: systems older than Vista usually lack it, while
+'       WSH has shipped since Windows 98 and covers XP through 11.
 '
-'  注意：本文件必须保存为 ANSI/GBK，UTF-8 在旧版 WSH 里会读到乱码。
+'  Encoding: this file is deliberately pure ASCII. WSH reads .vbs as
+'  ANSI, so keeping it ASCII means the code page never matters.
 ' ================================================================
 
 Option Explicit
@@ -58,31 +62,32 @@ batFile = fso.GetParentFolderName(outFile)
 If batFile = "" Then batFile = sh.ExpandEnvironmentStrings("%TEMP%")
 batFile = fso.BuildPath(batFile, "itb_elev_run.bat")
 
-' 清理上一轮的残留，避免把旧退出码当成本次结果
+' Clear leftovers from the previous run so an old exit code is never
+' mistaken for this run's result.
 On Error Resume Next
 If fso.FileExists(outFile) Then fso.DeleteFile outFile, True
 If fso.FileExists(doneFile) Then fso.DeleteFile doneFile, True
 If fso.FileExists(batFile) Then fso.DeleteFile batFile, True
 On Error Goto 0
 
-' ---------------- 试运行：只把命令写出来，不执行 ----------------
+' ---------------- dry run: print the command, do not execute ----------------
 If Trim(env("IT_ELEV_DRYRUN")) = "1" Then
     Dim td, who
-    who = "普通权限"
-    If isAdmin = "1" Then who = "管理员"
+    who = "standard user"
+    If isAdmin = "1" Then who = "administrator"
     Set td = fso.CreateTextFile(outFile, True, False)
-    td.WriteLine "[试运行] 权限：" & who
-    td.WriteLine "[试运行] 命令：" & cmdText
+    td.WriteLine "[dry-run] permission: " & who
+    td.WriteLine "[dry-run] command: " & cmdText
     td.Close
     WScript.Quit 0
 End If
 
-' ---------------- 生成临时批处理 ----------------
+' ---------------- build the temporary batch file ----------------
 Dim ts, q
 q = Chr(34)
 Set ts = fso.CreateTextFile(batFile, True, False)
 ts.WriteLine "@echo off"
-ts.WriteLine "chcp 936 >nul 2>&1"
+ts.WriteLine "chcp 65001 >nul 2>&1"
 ts.WriteLine "call :__RUN 1>" & q & outFile & q & " 2>&1"
 ts.WriteLine ">" & q & doneFile & q & " echo %errorlevel%"
 ts.WriteLine "exit /b 0"
@@ -90,12 +95,13 @@ ts.WriteLine ":__RUN"
 ts.WriteLine cmdText
 ts.Close
 
-' ---------------- 执行 ----------------
+' ---------------- execute ----------------
 If isAdmin = "1" Then
-    ' 已是管理员：原地执行，不新建窗口、不弹 UAC，等它跑完
+    ' Already elevated: run in place, no new window, no UAC, wait for it.
     code = sh.Run(q & batFile & q, 0, True)
 Else
-    ' 普通权限：借 shell 的 runas 触发 UAC；该调用不等待，靠 done 文件感知结束
+    ' Standard user: shell runas raises the UAC prompt. The call does not
+    ' wait, so completion is detected through the done file.
     Dim app
     Set app = CreateObject("Shell.Application")
     On Error Resume Next
@@ -103,7 +109,7 @@ Else
     If Err.Number <> 0 Then
         Err.Clear
         On Error Goto 0
-        ' 用户在 UAC 窗口点了"否"，或策略禁止提权
+        ' User clicked No on the UAC prompt, or policy forbids elevation.
         On Error Resume Next
         fso.DeleteFile batFile, True
         On Error Goto 0
@@ -113,7 +119,7 @@ Else
     code = WaitDone(doneFile)
 End If
 
-' ---------------- 取回退出码 ----------------
+' ---------------- collect the exit code ----------------
 If fso.FileExists(doneFile) Then
     Dim tsv, line
     line = ""
@@ -132,9 +138,10 @@ On Error Goto 0
 
 WScript.Quit code
 
-' ------------------------------------------------------------ 等待子进程
-' 每 200 毫秒看一次完成标记，最多等 maxTicks 次（600 次约 2 分钟）。
-' 电源、防火墙这类命令都是秒级完成，超时说明提权进程被系统拦住了。
+' ------------------------------------------------------------ wait for child
+' Look at the done marker every 200 ms, at most 600 times (about two
+' minutes). Power and firewall commands finish in seconds; a timeout means
+' the elevated process was blocked by the system.
 Function WaitDone(path)
     Dim i
     WaitDone = 1

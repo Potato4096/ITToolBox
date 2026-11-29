@@ -2,7 +2,7 @@
 
 一个基于 Windows 批处理（BAT）的轻量级命令行工具箱，面向**中小学信息技术课与机房日常维护**。纯脚本实现，无需安装，双击即可运行；采用模块化架构，新增功能只需新增一个模块文件并在注册表登记。
 
-当前版本：v0.5.0（全面去除 PowerShell 依赖，兼容 Windows XP 至 Windows 11）
+当前版本：v0.6.0（UTF-8 编码、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
 
 ## 兼容性
 
@@ -46,6 +46,8 @@
 | 开发辅助 | 编码与代码页、常用命令速查 |
 | 电源管理 | 关机、重启、睡眠、休眠、重启到 BIOS、注销、锁定屏幕、查看电源能力 |
 | 设置与关于 | 版本与权限状态、当前操作方式、运行环境自检 |
+| 语言 | 简体中文 / 繁體中文 / English，切换后立即生效并记住选择 |
+| 帮助 | 操作方式、权限说明、电源安全、切换语言、编码说明、常见问题 |
 
 ## 交互约定
 
@@ -53,9 +55,15 @@
 
 | 引擎 | 触发条件 | 操作方式 |
 | --- | --- | --- |
-| `keys` | 系统里有 PowerShell | `↑` `↓` 移动，`Enter` 确认，`Esc` / `←` 返回，`Home` / `End` 跳首末项，数字键直选 |
-| `choice` | 没有 PowerShell（如 XP） | 按数字立即进入，`0` 返回上一级，无需回车 |
-| `fallback` | 标准输入被重定向、无可交互控制台 | 输入编号后回车 |
+| `keys` | 系统里有 PowerShell | `↑` `↓` 移动，`Enter` 确认，`Esc` / `←` / `B` 返回，`Home` / `End` 跳首末项，数字键直选 |
+| `choice` | 没有 PowerShell（如 XP） | 按数字或字母立即进入，`B` 返回上一级，`Q` 退出，无需回车 |
+| `fallback` | 标准输入被重定向、无可交互控制台 | 输入编号或字母后回车 |
+
+按键约定：
+
+- **板块内的最后一项固定是「返回主菜单」，键位固定为 `B`**，与菜单项数无关（原来靠数字，项数一变就要记新数字）
+- **主菜单的 `Q` 是退出**，`L` 语言、`H` 帮助
+- `0` 与 `Esc` 仍然等价于返回，保留给习惯旧键位的用户
 
 三种引擎对外都输出同一套键码，`menu.bat` 不需要为它们写多套逻辑。
 
@@ -97,10 +105,11 @@ XP 与 2003 的防火墙没有"规则"概念，只有总开关与程序 / 端口
 
 ```
 ITToolBox/
-├─ ITToolBox.bat          入口：版本探测 → 环境初始化 → 载入注册表 → 主菜单循环
+├─ ITToolBox.bat          入口：代码页 → 环境 → 语言包 → 主菜单循环
 ├─ lib/
 │  ├─ os.bat              版本探测：解析 ver，派生 XP / Vista / Win10 等标记
 │  ├─ core.bat            核心库：终端能力探测、配色变量、暂停与提示
+│  ├─ i18n.bat            语言层：载入 i18n\*.txt，把每个键发布成 L_* 变量
 │  ├─ ui.bat              界面库：菜单渲染、页面头部、分隔线
 │  ├─ input.bat           输入层：方向键 / 单键直选 / 行输入三引擎
 │  ├─ readkey.ps1         按键读取助手（仅方向键引擎使用，可选）
@@ -119,22 +128,56 @@ ITToolBox/
 │  ├─ files.bat           文件工具
 │  ├─ dev.bat             开发辅助
 │  ├─ power.bat           电源管理
-│  └─ settings.bat        设置与关于
+│  ├─ settings.bat        设置与关于
+│  ├─ language.bat        语言选择
+│  └─ help.bat            帮助（纯展示页）
+├─ i18n/
+│  ├─ zh-CN.txt           简体中文语言包
+│  ├─ zh-TW.txt           繁體中文语言包
+│  ├─ en.txt              English language pack
+│  └─ names.txt           语言名称（各自母语书写，不翻译）
 ├─ data/
-│  └─ classroom-apps.txt  机房管理软件进程清单（可编辑）
-├─ tools/
-│  └─ gbk.ps1             开发辅助：把 UTF-8 草稿转成 GBK + CRLF（不参与运行）
+│  ├─ classroom-apps.txt  机房管理软件进程清单（可编辑）
+│  ├─ os-labels.txt       systeminfo 字段标签对照表（可扩展语言）
+│  └─ config.txt          运行期生成：上次选择的语言
+├─ tools/                 开发辅助，不参与运行
+│  ├─ norm.ps1            统一为 UTF-8 无 BOM + CRLF
+│  ├─ run_test.bat        无头回归：注入按键跑完整流程
+│  └─ check_i18n.py       校验三个语言包键集合一致、无缺失引用
 └─ README.md
 ```
 
 ## 架构分层
 
-四层结构，依赖方向单向向下，界面层与业务层完全解耦：
+五层结构，依赖方向单向向下，界面层与业务层完全解耦：
 
-1. **入口层**（`ITToolBox.bat`）：探测系统版本、检测当前权限（不申请）、选择输入引擎、载入注册表、循环调度模块。
+1. **入口层**（`ITToolBox.bat`）：切换代码页、探测系统版本、检测当前权限（不申请）、载入语言包、选择输入引擎、循环调度模块。
 2. **核心库**（`core.bat` + `os.bat`）：版本判断与终端能力探测、配色变量下发、通用提示。Windows 10 之前不启用 ANSI 配色，界面自动退化，不会输出转义残码。
-3. **菜单引擎**（`menu.bat` + `ui.bat` + `input.bat`）：与具体业务无关的通用交互组件。任何层级只要声明 `IT_MENU_*` 数组即可获得完整的键盘导航能力。
-4. **业务模块**（`modules\*.bat`）：只负责声明菜单项和执行动作，不关心如何读键、如何绘制。
+3. **语言层**（`i18n.bat` + `i18n\*.txt`）：把语言包里的每个键发布成 `L_*` 变量。上层只认 `L_*`，不关心当前是哪种语言。
+4. **菜单引擎**（`menu.bat` + `ui.bat` + `input.bat`）：与具体业务无关的通用交互组件。任何层级只要声明 `IT_MENU_*` 数组即可获得完整的键盘导航能力。
+5. **业务模块**（`modules\*.bat`）：只负责声明菜单项和执行动作，不关心如何读键、如何绘制、文字从哪来。
+
+## 多语言
+
+三种语言：简体中文（`zh-CN`）、繁體中文（`zh-TW`）、English（`en`）。
+
+**语言包格式**：`i18n\<code>.txt`，一行一个 `键=值`，`;` 开头为注释。
+
+```
+L_APP=信息技术工具箱
+L_MENU_TITLE=主菜单
+L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
+```
+
+**三条约定**：
+
+1. **脚本里只写键名，不写文字。** 所有界面文字形如 `%L_XXX%`，模块对语言一无所知。
+2. **三个包的键集合必须完全一致。** `python tools\check_i18n.py` 会逐包对比键集合，并检查脚本里引用的每个键是否都存在、有没有定义了却没人用的键。
+3. **语言名称本身不翻译。** `i18n\names.txt` 里固定写「简体中文 / 繁體中文 / English」，每个都用母语书写——这样无论当前界面是哪种语言，用户都能认出自己的母语选项。
+
+**切换流程**：主菜单按 `L` → 选中语言 → `i18n.bat :Switch` 重载语言包 → 重画当前页 → 把选择写进 `data\config.txt` → 返回主菜单时重新取一遍 `L_*`，全站跟着变。下次启动自动沿用上次的选择；读不到配置就回落到 `zh-CN`。
+
+**加一种语言**：复制 `i18n\en.txt` 为 `i18n\xx.txt` 翻译值、在 `i18n\names.txt` 加一行母语名称、在 `modules\language.bat` 加一个菜单项（并给三个包各补一个 `L_LG_*` 说明键）。不需要改动任何其它文件。
 
 ### 提权器：权限的唯一入口
 
@@ -184,13 +227,19 @@ if errorlevel 1 goto :失败处理
 主菜单由 `lib\registry.bat` 描述：
 
 ```bat
-set "IT_MENU_COUNT=9"
-set "IT_MENU_1_NAME=系统信息"
-set "IT_MENU_1_DESC=Windows 版本 / 计算机名 / 登录用户 / 环境变量"
+set "IT_MENU_COUNT=11"
+set "IT_MENU_1_NAME=%L_R1N%"
+set "IT_MENU_1_DESC=%L_R1D%"
+set "IT_MENU_1_KEY=1"
+set "IT_MENU_1_GROUP=1"
 set "IT_TARGET_1=modules\system.bat"
 ```
 
-`IT_TARGET_n` 为空表示不跳转，填 `:Quit` 表示退出工具箱。单层最多 9 项（数字键直选）。
+- `IT_MENU_n_KEY`：按键。1-8 给板块，字母给工具组（`L` 语言 / `H` 帮助 / `Q` 退出）；不写则默认用序号
+- `IT_MENU_n_GROUP`：分组号。组号变化时界面自动插入空行与组标题，主菜单因此分成「板块」与「语言 · 帮助 · 退出」两段
+- `IT_TARGET_n` 为空表示不跳转，填 `:Quit` 表示退出工具箱
+
+`choice` 按键返回的是键在 `/c` 串中的**位置**，而 `input.bat` 正是按菜单顺序拼接这个串，所以字母键与数字键走同一条路径，`menu.bat` 拿到的永远只是序号。
 
 ### 模块返回约定
 
@@ -205,12 +254,13 @@ set "IT_TARGET_1=modules\system.bat"
 
 ```bat
 @echo off
-set "IT_MENU_TITLE=我的板块"
-set "IT_MENU_HINT=一句话说明"
+set "IT_MENU_TITLE=%L_MY_TITLE%"
+set "IT_MENU_HINT=%L_MY_HINT%"
 set "IT_MENU_COUNT=2"
-set "IT_MENU_1_NAME=功能一"
-set "IT_MENU_1_DESC=功能说明"
-set "IT_MENU_2_NAME=返回主菜单"
+set "IT_MENU_1_NAME=%L_MY_1N%"
+set "IT_MENU_1_DESC=%L_MY_1D%"
+set "IT_MENU_2_NAME=%L_MAIN%"
+set "IT_MENU_2_KEY=B"
 set "IT_MENU_2_DESC="
 
 :Main
@@ -221,14 +271,17 @@ if "%S%"=="2" goto :EOF
 goto :ACT_%S%
 
 :ACT_1
-call "%IT_LIB%\ui.bat" :Header 我的板块 / 功能一
+call "%IT_LIB%\ui.bat" :Header "%L_MY_TITLE% / %L_MY_1N%"
 echo.
-echo   这里写具体逻辑
+echo   %C_DESC%这里可以引用语言包里的任意键%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 ```
 
-2. 在 `lib\registry.bat` 中追加 `IT_MENU_n_NAME` / `IT_MENU_n_DESC` / `IT_TARGET_n`，并把 `IT_MENU_COUNT` 加一。
+2. 在 `lib\registry.bat` 中追加 `IT_MENU_n_NAME` / `_DESC` / `_KEY` / `_GROUP` / `IT_TARGET_n`，并把 `IT_MENU_COUNT` 加一。
+3. 在 `i18n\` 的三个语言包里各补上这几个键（`tools\check_i18n.py` 会告诉你缺哪几个）。
+
+**脚本本身只写 ASCII，所有用户可见文字都从语言包取。**
 
 无需改动入口脚本、菜单引擎或界面库。需要管理员权限的动作，按上面的"提权器"三步调用 `elevate.bat :Run`——**不要自己写 `if "%IT_ADMIN%"=="0"` 去拦，也不要在模块里直接调 `runas`**，否则权限判断会出现第二套标准。
 
@@ -236,30 +289,49 @@ goto :Main
 
 ## 编码与实现约束
 
-- **`.bat` 必须是 GBK（代码页 936）+ CRLF。** 入口脚本先读取当前代码页，仅在不是 936 时才执行 `chcp 936`，退出时还原。批处理文件必须与 cmd 解析器使用的代码页一致，否则中文字符会导致解析器字节偏移错位（表现为把注释行当成命令执行）。改动后可用 `tools\gbk.ps1` 转码：
+这套东西的核心事实只有一条：**运行期代码页是 65001，但含非 ASCII 字符的 `.bat` 会被 cmd 解析错位。**
 
-  ```powershell
-  powershell -File tools\gbk.ps1 -In 草稿.txt -Out lib\xx.bat
-  ```
+cmd 是按**字节偏移**边读边解析批处理文件的，而偏移是按当前代码页算的。切到 65001 之后，一个中文字符占 3 个字节，cmd 却按字符计数去定位下一行，于是越往后越偏——表现为日志里突然冒出大量 `'xxx' 不是内部或外部命令`，也就是注释被切成了碎片当命令执行。这个问题与文件是否带 BOM 无关，也与"先 `chcp` 还是后 `chcp`"无关。
 
-  - 之所以要判断再切：`chcp` 会重置控制台输入缓冲，一旦无条件执行，`ITToolBox.bat < 应答文件` 这类重定向输入会被丢掉，后续 `set /p` 全部读空。中文版 Windows 默认就是 936，这条分支通常不触发。
-- **`.vbs` 必须是 GBK（ANSI）。** 旧版 WSH 不认 UTF-8 BOM，按 ANSI 读取，存成 UTF-8 会导致中文注释乱码。
-- **`.ps1` 必须是 UTF-8 with BOM。** PowerShell 5.1 依据 BOM 判定源文件编码，没有 BOM 的 UTF-8 会被当作 ANSI 读取。
-- **`data\*.txt` 是 GBK。** 由 `cmd` 的 `for /f` 直接读取，必须与代码页一致。
+同时实测还有两条硬限制：
+
+- **`findstr` 在 65001 下匹配不了非 ASCII 模式。** 用中文关键词去抓 `ipconfig` / `systeminfo` 的输出全部落空，英文模式正常。
+- **`.txt` 数据文件不受影响。** cmd 不"逐行解析"它，只在 `for /f` 读取时整体解码。
+
+因此本项目的编码架构是：
+
+| 文件类型 | 编码 | 规则 |
+| --- | --- | --- |
+| `*.bat` / `*.vbs` | **纯 ASCII**，UTF-8 无 BOM，CRLF | 一个非 ASCII 字节都不能有，注释也用英文 |
+| `i18n\*.txt` | UTF-8 无 BOM，CRLF | 全部界面文字；`键=值`，`;` 开头为注释 |
+| `data\*.txt` | UTF-8 无 BOM，CRLF | 进程清单、systeminfo 标签表等数据 |
+| `*.ps1` | UTF-8 **带 BOM** | PowerShell 5.1 靠 BOM 判定源文件编码 |
+
+配套结论：
+
+- **`.bat` 里不写任何中文**，连注释都写英文；中文只存在于 `.txt` 里，用 `for /f "usebackq tokens=1,* delims=="` 读成变量。
+- **不要用 `findstr` 抓中文。** 语言无关的解析一律走三条路：`if` 字符串等值比较（走 Unicode，不受代码页影响）、ASCII 记号（`IPv4`、`(S0`、`0.0.0.0 0.0.0.0`）、结构定位（`dir /-c` 末行第 3 段、`powercfg /a` 的缩进层级）。
+- **`chcp` 会清空控制台输入缓冲**，所以入口脚本先读当前代码页，只在不是 65001 时才切，退出时还原。无条件执行会让 `ITToolBox.bat < 应答文件` 这类重定向输入整段丢失。
+- **语言包的值里不能出现 `"` `&` `|` `<` `>` `%` `!` `^`**，这些字符会被 cmd 当成语法。
+
+其它实现约束：
+
 - **`menu.bat` 与 `input.bat` 不做 `setlocal` 隔离。** `setlocal`/`endlocal` 会把子调用写入的变量回滚到进入前的快照，导致循环内的状态被清空。这两个文件统一使用 `IT_` 前缀的全局变量，由入口脚本统一开启延迟展开。
 - **括号块内不要用 `%VAR%` 取块内刚赋的值**：`%VAR%` 在块解析阶段就已展开；`endlocal & set "X=!V!"` 也不成立，`endlocal` 会先关掉延迟展开。需要"先取后判"的地方一律拆成子过程，让每条命令落在独立行上。
 - **数字大小比较不要用 `set /a` 处理字节数。** BAT 的整数是 32 位，几十 GB 的数值必然溢出；磁盘容量用字符串截断换算（见 `lib\info.bat` 的 `:DiskOne`）。
+- **对齐用制表符，不要手数空格。** 中文标签 4 个字占 8 列，英文同义标签却有 10~14 列，靠空格对齐永远只能对齐一种语言。`echo` 输出 `\t` 后由控制台按 8 列制表位展开，中英文自然对齐（`lib\info.bat`、`modules\system.bat` 等信息页均用此法）。
+- 新增或修改文件后跑一次 `powershell -File tools\norm.ps1`，统一成 UTF-8 无 BOM + CRLF。
 
 ## 自动化测试
 
 `input.bat` 提供按键注入通道，便于无人值守回归：
 
 ```bat
-set "IT_INPUT_SCRIPT=3418"
+set "IT_INPUT_SCRIPT=110L3B21BHQ"
 ITToolBox.bat < nul
 ```
 
-- `IT_INPUT_SCRIPT`：依次按下 `3`、`4`、`1`、`8`；映射为 `u`=上、`d`=下、`e`=回车、`b`/`0`=返回、`1-9`=数字
+- `IT_INPUT_SCRIPT`：依次按下这些键；`u`=上、`d`=下、`e`=回车、`b`/`0`=返回，其余字符按菜单项的 `_KEY` 匹配（数字与字母都行）
 - `IT_KEYMODE_FORCE=choice|keys|fallback`：强制指定输入引擎，用于验证无 PowerShell 环境下的表现
 - `IT_ELEVATE_DRYRUN=1`：提权器进入试运行，只回显将要以管理员身份执行的命令，不执行、不弹 UAC
 - `IT_ELEVATE_FAKE_ADMIN=1`：假装已具备管理员权限，用于验证"原地执行"分支
@@ -267,7 +339,15 @@ ITToolBox.bat < nul
 - `IT_FW=Legacy`：覆盖固件类型，用于验证"重启到 BIOS"在非 UEFI 机器上的拦截分支（`firmware_type` 是系统只读变量，脚本内 `set` 无效，故模块另行转存）
 - `IT_VT_FORCE=0|1`：强制关闭或开启 ANSI 配色，用于验证纯文本界面
 
-驱动 `set /p` 这类行输入提示时，用重定向而不是管道：`ITToolBox.bat < answers.txt`。管道只能可靠供一次读取，cmd 会把后续内容并入缓冲区。
+内置回归脚本：
+
+```bat
+tools\run_test.bat
+```
+
+它注入 `110L3B21BHQ`，依次走「系统信息 → 返回 → 语言 → English → 返回 → 硬件 → 概览 → 返回 → 帮助 → 退出」，输出写到 `tools\out.txt`，可用于核对界面排版与语言切换是否正常。语言包一致性用 `python tools\check_i18n.py` 检查。
+
+驱动 `set /p` 这类行输入提示时用重定向：`ITToolBox.bat < answers.txt`。注意 `chcp` 会清空输入缓冲，所以要在切好代码页之后再挂重定向。
 
 ## 已知限制与后续计划
 
@@ -276,7 +356,9 @@ ITToolBox.bat < nul
 - 每按一次方向键会启动一次 PowerShell 读取按键，单次开销约 0.1–0.2 秒。想彻底避免这个开销，可设置 `IT_KEYMODE_FORCE=choice` 改用单键直选。
 - 每个需要管理员的动作各弹一次 UAC。程序不保存"已提权"状态，因为提权只作用于单条命令，主进程始终以原权限运行。若嫌连续操作时提示频繁，可右键"以管理员身份运行"启动整个工具箱。
 - 端口探测、批量重命名为占位功能，待实现。
-- 二级菜单暂未分页，单层菜单超过 9 项时会失去数字直选（方向键仍可用）。主菜单当前正好 9 项，再加板块前需要先实现分页。
+- 二级菜单暂未分页，单层菜单超过 9 项时会失去数字直选（方向键与字母键仍可用）。主菜单当前 11 项，靠"板块用数字、工具用字母"绕开了这个限制。
+- 繁体中文包是简体包的逐条改写，个别术语选用台湾惯用译法（如"選單""資訊科技"），尚未做完整的在地化校对。
+- 中文界面在 XP 上可能出现缺字：XP 的 UTF-8 支持不完整，且默认控制台字体不含部分汉字，需要在窗口属性里换成新宋体或 Consolas。
 - 重启到 BIOS 依赖主板实现 UEFI 的 `OsIndications` 变量。少数主板即使以 UEFI 启动也未实现该接口，执行后只会普通重启，不会报错——这属于固件行为，程序无法预先判断。
 - 睡眠与休眠的实际效果需在实机确认：开发环境不能真正挂起系统，因此只验证到"命令与参数正确、前置条件检测正确"这一层。
 - 内存条明细、显存容量、实时分辨率需要 SMBIOS / 图形接口查询，随 `wmic` 一起失去，暂不提供。

@@ -1,0 +1,13 @@
+; ================================================================
+; names.txt - native names of the supported languages
+;
+; These strings are deliberately NOT translated: every entry is written
+; in its own script so a user who cannot read the current interface
+; language can still find their own language in the list.
+;
+; Keys are published as plain variables by lib\i18n.bat :Load.
+; ================================================================
+
+IT_LGN_1=简体中文
+IT_LGN_2=繁體中文
+IT_LGN_3=English
