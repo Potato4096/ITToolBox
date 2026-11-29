@@ -11,7 +11,7 @@ rem ================================================================
 
 if /i not "%~1"==":Load" exit /b 0
 
-set "IT_MENU_COUNT=8"
+set "IT_MENU_COUNT=9"
 
 set "IT_MENU_1_NAME=系统信息"
 set "IT_MENU_1_DESC=Windows 版本 / 计算机名 / 登录用户 / 环境变量"
@@ -37,12 +37,16 @@ set "IT_MENU_6_NAME=开发辅助"
 set "IT_MENU_6_DESC=编码与代码页 / 常用命令速查"
 set "IT_TARGET_6=modules\dev.bat"
 
-set "IT_MENU_7_NAME=设置与关于"
-set "IT_MENU_7_DESC=版本信息 / 权限状态 / 运行环境自检"
-set "IT_TARGET_7=modules\settings.bat"
+set "IT_MENU_7_NAME=电源管理"
+set "IT_MENU_7_DESC=关机 / 重启 / 睡眠 / 休眠 / 重启到 BIOS"
+set "IT_TARGET_7=modules\power.bat"
 
-set "IT_MENU_8_NAME=退出"
-set "IT_MENU_8_DESC=关闭工具箱"
-set "IT_TARGET_8=:Quit"
+set "IT_MENU_8_NAME=设置与关于"
+set "IT_MENU_8_DESC=版本信息 / 权限状态 / 运行环境自检"
+set "IT_TARGET_8=modules\settings.bat"
+
+set "IT_MENU_9_NAME=退出"
+set "IT_MENU_9_DESC=关闭工具箱"
+set "IT_TARGET_9=:Quit"
 
 exit /b 0

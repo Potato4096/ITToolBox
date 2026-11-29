@@ -27,7 +27,7 @@ if "%IT_ROOT:~-1%"=="\" set "IT_ROOT=%IT_ROOT:~0,-1%"
 set "IT_LIB=%IT_ROOT%\lib"
 set "IT_MOD=%IT_ROOT%\modules"
 set "IT_DATA=%IT_ROOT%\data"
-set "IT_VERSION=0.3.0"
+set "IT_VERSION=0.4.0"
 
 call "%IT_LIB%\core.bat" :Init
 
