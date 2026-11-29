@@ -86,10 +86,15 @@ if defined IT_POWER_ANSWER if /i "%IT_POWER_ANSWER%"=="Y" exit /b 0
 if defined IT_POWER_ANSWER exit /b 1
 echo.
 if "%IT_NT5%"=="1" (
-    choice /c NY /n /t:N,15 /m "  %~1 %L_PW_ASK1%: "
+    choice /c NY /n /t:N,15 /m "  %~1 %L_ASK_YN%: "
 ) else (
-    choice /c NY /n /t 15 /d N /m "  %~1 %L_PW_ASK1%: "
+    choice /c NY /n /t 15 /d N /m "  %~1 %L_ASK_YN%: "
 )
+rem 255 = choice itself failed (stdin closed, no console). A plain
+rem "errorlevel 2" test is also true for it, which would silently turn a
+rem failed read into a YES - the one answer a destructive action must
+rem never guess.
+if errorlevel 255 exit /b 1
 if errorlevel 2 exit /b 0
 exit /b 1
 
