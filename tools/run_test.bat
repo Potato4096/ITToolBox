@@ -17,7 +17,7 @@ rem
 rem  usage: tools\run_test.bat [output file]
 rem ================================================================
 setlocal
-chcp 65001 >nul 2>&1
+chcp 936 >nul 2>&1
 set "IT_INPUT_SCRIPT=11BL3B12BHBQQQQ"
 set "_OUT=%~1"
 if not defined _OUT set "_OUT=%~dp0out.txt"

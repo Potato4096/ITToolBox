@@ -87,7 +87,7 @@ Dim ts, q
 q = Chr(34)
 Set ts = fso.CreateTextFile(batFile, True, False)
 ts.WriteLine "@echo off"
-ts.WriteLine "chcp 65001 >nul 2>&1"
+ts.WriteLine "chcp 936 >nul 2>&1"
 ts.WriteLine "call :__RUN 1>" & q & outFile & q & " 2>&1"
 ts.WriteLine ">" & q & doneFile & q & " echo %errorlevel%"
 ts.WriteLine "exit /b 0"

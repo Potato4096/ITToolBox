@@ -13,9 +13,9 @@ rem    used: registry (reg query), environment variables, and systeminfo
 rem    (slow, called once and cached).
 rem
 rem  Parsing strategy (important):
-rem    The runtime code page is 65001, and findstr cannot match non-ASCII
-rem    patterns under it (measured). So there is no "Chinese keyword +
-rem    findstr" anywhere. Two language neutral tricks replace it:
+rem    systeminfo is localised, so no single keyword works on both a
+rem    Chinese and an English machine. Two language neutral tricks
+rem    replace keyword matching:
 rem      a) systeminfo is read by label equality: split each line at the
 rem         colon, compare the label with the candidate list in
 rem         data\os-labels.txt using if. if compares Unicode, unaffected by

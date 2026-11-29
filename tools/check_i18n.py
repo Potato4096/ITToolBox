@@ -1,12 +1,14 @@
 import io, os, re, sys, glob
 
-root = r"C:\Users\Potato\Desktop\ITToolBox"
+# The packs are GBK (code page 936): see tools\enc.py for why.
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 packs = {}
 for code in ("zh-CN", "zh-TW", "en"):
     p = os.path.join(root, "i18n", code + ".txt")
     d = {}
     dup = []
-    with io.open(p, "r", encoding="utf-8") as f:
+    with io.open(p, "r", encoding="gbk") as f:
         for ln in f:
             ln = ln.rstrip("\r\n")
             if not ln.strip() or ln.lstrip().startswith(";"):
@@ -30,7 +32,7 @@ for code in ("zh-TW", "en"):
 
 # native names
 names = {}
-with io.open(os.path.join(root, "i18n", "names.txt"), "r", encoding="utf-8") as f:
+with io.open(os.path.join(root, "i18n", "names.txt"), "r", encoding="gbk") as f:
     for ln in f:
         ln = ln.strip()
         if not ln or ln.startswith(";") or "=" not in ln:

@@ -4,13 +4,17 @@ rem  ITToolBox - entry script
 rem  Flow: code page -> permission check -> environment -> language -> menu
 rem
 rem  ENCODING RULE (important, do not break it):
-rem    This file is pure ASCII on purpose. It is the only script that is
-rem    read by cmd BEFORE the code page is switched to 65001, and cmd
-rem    re-reads a running batch file by byte offset while decoding with
-rem    the current code page. Any multi-byte character here would make
-rem    those offsets drift and split comments into fake commands.
-rem    Every other script is opened after the switch, so it may contain
-rem    UTF-8 text; all user visible text still lives in i18n\*.txt.
+rem    Everything runs at code page 936 (GBK). Every .bat and .vbs here is
+rem    pure ASCII on purpose: cmd re-reads a running batch file by byte
+rem    offset with the active code page, so a multi-byte character would
+rem    drift those offsets and split comments into fake commands.
+rem    All user visible text lives in i18n\*.txt, stored as GBK.
+rem
+rem    Why not 65001 / UTF-8: Windows 8.1 and older use a raster console
+rem    font that cannot render UTF-8, and every non-ASCII write then fails
+rem    with "The system cannot write to the specified device". GBK renders
+rem    on XP through 11 with no console change, and it still stores
+rem    Simplified, Traditional and ASCII, which is all the packs need.
 rem
 rem  Permission policy:
 rem    Startup only CHECKS the permission, never asks for elevation and
@@ -28,11 +32,11 @@ rem caller's console is left untouched.
 for /f "tokens=2 delims=:" %%a in ('chcp') do set "_CP=%%a"
 set "_CP=%_CP: =%"
 
-rem Switch to UTF-8 (65001) to match how the scripts are stored.
-rem Note: chcp flushes the console input buffer, so feeding answers with
-rem "script < file" stops working after this point. Interactive use is
-rem unaffected.
-if not "%_CP%"=="65001" chcp 65001 >nul 2>&1
+rem Switch to GBK (936): the text packs are stored in it, see the encoding
+rem rule at the top. Note: chcp flushes the console input buffer, so feeding
+rem answers with "script < file" stops working after this point. Interactive
+rem use is unaffected.
+if not "%_CP%"=="936" chcp 936 >nul 2>&1
 setlocal enabledelayedexpansion
 
 rem Path convention: every child script locates resources through these
@@ -95,6 +99,6 @@ goto :MainMenu
 :Quit
 call "%IT_LIB%\core.bat" :Cleanup
 rem Only restore when this run actually changed the code page.
-if not "%_CP%"=="65001" if defined _CP chcp %_CP% >nul 2>&1
+if not "%_CP%"=="936" if defined _CP chcp %_CP% >nul 2>&1
 endlocal
 exit /b 0

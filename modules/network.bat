@@ -3,8 +3,8 @@ rem ================================================================
 rem  modules\network.bat - network tools section
 rem  Module contract: see the header of modules\system.bat.
 rem
-rem  Parsing note: the runtime code page is 65001 and findstr cannot match
-rem  non ASCII patterns there, so only ASCII markers are used. The IPv4
+rem  Parsing note: only ASCII markers are used, so nothing depends on the
+rem  system language. The IPv4
 rem  lines are found by the literal "IPv4" that ipconfig prints in every
 rem  language, and the default gateway is taken from the "0.0.0.0 0.0.0.0"
 rem  row of route print, which is also language independent.

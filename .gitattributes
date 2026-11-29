@@ -4,5 +4,10 @@
 *.bat text eol=crlf
 *.vbs text eol=crlf
 *.ps1 text eol=crlf
-*.txt text eol=crlf
 *.md  text eol=crlf
+
+# i18n\*.txt 与 data\*.txt 是 GBK（代码页 936），不是 UTF-8。
+# 这里只做 CRLF 规范化（CR/LF 都是单字节 ASCII，不会破坏 GBK 字节），
+# 但任何"按 UTF-8 读入再写回"的编辑器/工具都会把这些文件毁掉，
+# 改文案请走 tools\enc.py：先 --utf8 转出来改，改完再转回 GBK。
+*.txt text eol=crlf

@@ -6,9 +6,8 @@ rem
 rem  How the totals are read: the last two lines of dir /s /-c are the
 rem  summary, the second to last holds the file count and the third field
 rem  of the last one is the free space. Field positions are the same on
-rem  every language, so nothing has to be keyword matched - which would
-rem  fail anyway, because findstr cannot match non ASCII under code page
-rem  65001.
+rem  every language, so nothing has to be keyword matched - matching the
+rem  labels directly would break on a localised system anyway.
 rem
 rem  Two of the items are Explorer display switches (extensions, hidden
 rem  files). They are per user settings under HKCU, so no elevation is

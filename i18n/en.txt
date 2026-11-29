@@ -41,7 +41,7 @@ L_R5D=Shut down / restart / sleep / hibernate / reboot to BIOS
 L_R6N=Settings and about
 L_R6D=Version / input mode / environment self-check
 L_R7N=Language
-L_R7D=ç®€ä½“ä¸­æ–‡ / ç¹é«”ä¸­æ–‡ / English
+L_R7D=¼òÌåÖĞÎÄ / ·±ówÖĞÎÄ / English
 L_R8N=Help
 L_R8D=Controls, permissions and common questions
 L_R9N=Exit
@@ -56,7 +56,7 @@ L_LG_UNSUP=That language pack is missing, fell back to Simplified Chinese.
 ; ---------------- help ----------------
 L_HP_TITLE=Help
 L_HP_NAV_T=How to get around
-L_HP_NAV1=Number keys 1-8 open a section; L language, H help, Q exit.
+L_HP_NAV1=Number keys 1-6 open a section; L language, H help, Q exit.
 L_HP_NAV2=Press B to go back one level, 0 and Esc work too.
 L_HP_NAV3=With PowerShell present, Up/Down and Enter also work.
 L_HP_PERM_T=About permissions

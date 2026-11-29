@@ -141,8 +141,8 @@ cscript //nologo //B "%~dp0elevate.vbs"
 set "IT_ELEV_RC=%errorlevel%"
 set "IT_ELEV_DRYRUN="
 
-rem Echo the output: the temporary batch switches to 65001, so the file is
-rem UTF-8 and can be typed straight out.
+rem Echo the output: the temporary batch switches to 936, the same code
+rem page this window uses, so the file can be typed straight out.
 if exist "%IT_ELEV_OUT%" type "%IT_ELEV_OUT%"
 
 rem Clear it so a later call that forgets to set a command cannot re-run

@@ -8,6 +8,6 @@
 ; Keys are published as plain variables by lib\i18n.bat :Load.
 ; ================================================================
 
-IT_LGN_1=ç®€ä½“ä¸­æ–‡
-IT_LGN_2=ç¹é«”ä¸­æ–‡
+IT_LGN_1=¼òÌåÖĞÎÄ
+IT_LGN_2=·±ówÖĞÎÄ
 IT_LGN_3=English

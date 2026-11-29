@@ -257,8 +257,8 @@ rem ================================================================
 rem  Firewall command wrappers
 rem  usage: call :FWShow advfirewall show allprofiles state
 rem         call :FWShow firewall show state
-rem  Under code page 65001 netsh already writes UTF-8, so a redirected file
-rem  can be dumped with type and stays readable.
+rem  netsh writes in the console code page, so a redirected file can be
+rem  dumped with type and stays readable.
 rem ================================================================
 :FWShow
 set "FWF=%TEMP%\itb_fw.txt"

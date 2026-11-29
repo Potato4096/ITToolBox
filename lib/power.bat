@@ -20,9 +20,8 @@ rem       line route. It has a known side effect: on a machine with hibernate
 rem       enabled it may hibernate instead of sleeping. The interface says so.
 rem
 rem  Sleep availability test (important):
-rem    powercfg /a output is localised, and under code page 65001 findstr
-rem    cannot match non-ASCII patterns (measured), so no words like
-rem    "Standby" are matched here. The structure is used instead: section
+rem    powercfg /a output is localised, so no words like "Standby" are
+rem    matched here. The structure is used instead: section
 rem    headers start at column 0, state entries are indented, and the first
 rem    section is the "available" one. Any ASCII state code in it - (S0,
 rem    (S1), (S2), (S3) - means standby is supported.

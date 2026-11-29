@@ -13,10 +13,10 @@ rem
 rem  Output: IT_LANG = zh-CN / zh-TW / en
 rem
 rem  Why the packs are .txt and not .bat:
-rem    Under code page 65001 cmd mis-tracks line offsets in a batch file
-rem    that contains multi-byte characters - comments get sliced and run
-rem    as commands. Data files are not affected, so every .bat here is
-rem    pure ASCII and all text lives in these text packs, read with for /f.
+rem    A .bat holding GBK bytes is still fragile: cmd re-reads a running
+rem    batch file by byte offset, and any drift slices comments into
+rem    commands. Data files are read line by line instead, so every .bat
+rem    here is pure ASCII and all text lives in these packs.
 rem
 rem  Rules for a pack: one KEY=VALUE per line, ';' starts a comment,
 rem  values must not contain " & | < > % ! ^ (cmd syntax characters).
@@ -50,9 +50,9 @@ if not exist "%IT_I18N_DIR%\%IT_LANG%.txt" set "IT_LANG=zh-CN"
 if not exist "%IT_I18N_DIR%\%IT_LANG%.txt" set "IT_LANG="
 if not defined IT_LANG exit /b 0
 
-rem for /f decodes the file with the active code page, which is 65001,
-rem so UTF-8 text arrives as correct Unicode. tokens=1,* keeps every
-rem '=' after the first one inside the value.
+rem for /f reads the file with the active code page (936), which is how the
+rem packs are stored, so the text arrives as readable GBK. tokens=1,* keeps
+rem every '=' after the first one inside the value.
 for /f "usebackq tokens=1,* delims==" %%a in ("%IT_I18N_DIR%\%IT_LANG%.txt") do set "%%a=%%b"
 if not defined L_APP set "IT_LANG="
 
