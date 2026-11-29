@@ -8,16 +8,17 @@ rem
 rem  Keys are injected through IT_INPUT_SCRIPT (read by lib\input.bat),
 rem  so stdin can stay on nul and pause returns at once. One character
 rem  per key press:
-rem    110L30210HQ  1 system -> 1 OS info -> back -> L language ->
-rem                3 English -> B back -> 2 hardware -> 1 overview -> B back ->
-rem                H help -> Q quit
-rem  The trailing Q is only a safety net, the first one already exits.
+rem    11BL3B12BHBQ  1 overview -> 1 system and account -> B back ->
+rem                  L language -> 3 English -> B back ->
+rem                  1 overview -> 2 hardware overview -> B back ->
+rem                  H help -> B back -> Q quit
+rem  The trailing B/Q are only a safety net, Q already exits.
 rem
 rem  usage: tools\run_test.bat [output file]
 rem ================================================================
 setlocal
 chcp 65001 >nul 2>&1
-set "IT_INPUT_SCRIPT=110L3B21BHQQQQ"
+set "IT_INPUT_SCRIPT=11BL3B12BHBQQQQ"
 set "_OUT=%~1"
 if not defined _OUT set "_OUT=%~dp0out.txt"
 pushd "%~dp0.."
