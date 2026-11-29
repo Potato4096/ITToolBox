@@ -142,7 +142,7 @@ ITToolBox/
 │  ├─ norm.ps1            统一为 UTF-8 无 BOM + CRLF
 │  ├─ run_test.bat        无头回归：注入按键跑完整流程
 │  ├─ check_i18n.py       校验三个语言包键集合一致、无缺失引用
-│  └─ fakereg/            reg.exe 的替身，用来离线测试显示开关（reg.cmd + state.txt）
+│  └─ fakereg/            reg.exe 的替身，用来离线测试显示开关（reg.cmd + taskkill.cmd）
 └─ README.md
 ```
 
@@ -342,7 +342,7 @@ ITToolBox.bat < nul
 - `IT_VT_FORCE=0|1`：强制关闭或开启 ANSI 配色，用于验证纯文本界面
 - `IT_FS_ANSWER=Y|N`：跳过文件工具里两个显示开关的确认。`N` 时整页只读（不写注册表）；`Y` 时只写入，**不会**重启资源管理器
 - `IT_FS_RESTART=Y|N`：单独决定「重启资源管理器」这一步。只有 `Y` 才会真的重启 shell，无人值守默认走否
-- `tools\fakereg\`：`reg.exe` 的替身。把该目录放到 `PATH` 最前面，两个开关页就能在完全不碰真实注册表的情况下跑通读写（状态存在 `state.txt`，`HideFileExt 0x1` / `Hidden 0x2` 这种格式）
+- `tools\fakereg\`：`reg.exe` 的替身。把该目录放到 `PATH` 最前面，两个开关页就能在完全不碰真实注册表的情况下跑通读写。状态存在同目录的 `state.txt`（`HideFileExt 0x1` / `Hidden 0x2` 这种格式），该文件由 `reg.cmd` 在缺失时自动按默认值生成，并且不进仓库，所以测试跑完不会把工作区弄脏
 
 内置回归脚本：
 

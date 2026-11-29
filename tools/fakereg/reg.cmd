@@ -9,11 +9,22 @@ rem
 rem  state.txt holds one "name value" pair per line:
 rem      HideFileExt 0x1
 rem      Hidden 0x2
+rem  It is a mutable test artifact and is not tracked by git; :Ensure
+rem  recreates it with the Windows defaults whenever it is missing.
 rem ================================================================
 
+call :Ensure
 if /i "%~1"=="query" goto :Query
 if /i "%~1"=="add" goto :Add
 exit /b 1
+
+:Ensure
+rem A fresh clone has no state file. Seed the defaults instead of failing,
+rem so the stub works straight out of the box.
+if exist "%~dp0state.txt" exit /b 0
+> "%~dp0state.txt" echo HideFileExt 0x1
+>> "%~dp0state.txt" echo Hidden 0x2
+exit /b 0
 
 :Query
 rem usage: reg query <key> /v <name>     -> prints the value line
