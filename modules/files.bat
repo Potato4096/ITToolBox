@@ -14,6 +14,7 @@ rem  files). They are per user settings under HKCU, so no elevation is
 rem  involved, and they are plain DWORD values:
 rem      HideFileExt  0 = extensions shown, 1 = hidden
 rem      Hidden       1 = hidden items shown, 2 = hidden
+rem  Both items only ever set the shown value, never the hidden one.
 rem  Explorer reads them when it builds a view, so a change needs either
 rem  a refreshed window or a shell restart; the page offers the restart
 rem  as an explicit, default-no question instead of doing it silently.
@@ -110,65 +111,49 @@ call "%IT_LIB%\ui.bat" :Header "%L_FS_TITLE% / %L_FS_3N%"
 call "%IT_LIB%\core.bat" :NotReady
 goto :Main
 
-rem ---------------------------------------------------------------- toggles
-rem Both items are one click flips: the menu name says what they turn on,
-rem and pressing the same item again turns it back off. Reading the state
-rem is only needed to pick the direction - no "are you sure" step and no
-rem state line, because a teacher repeating this on 40 machines pays for
-rem every extra keystroke.
+rem ---------------------------------------------------------------- display
+rem Both items only ever turn a switch ON. The menu reads "show ...", so the
+rem action is a set, not a flip: whatever the value was, it ends up in the
+rem shown position. That makes it idempotent - a teacher walking down 40
+rem machines can press the same key on every one without having to remember
+rem which machine was already configured, and there is no state to read
+rem before writing.
+rem   HideFileExt  0 = shown   (1 = hidden)
+rem   Hidden       1 = shown   (2 = hidden)
 :ACT_4
-set "IT_FS_KIND=EXT"
-goto :Toggle
+set "FS_VAL=HideFileExt"
+set "FS_ON=0"
+set "FS_HEAD=%L_FS_4N%"
+set "_MSG=%L_FS_EX_SHOWN%"
+goto :Show
 
 :ACT_5
-set "IT_FS_KIND=HID"
-goto :Toggle
-
-:Toggle
-rem The two switches do not share a numbering:
-rem   HideFileExt  0 = shown, 1 = hidden
-rem   Hidden       1 = shown, 2 = hidden
-if /i "%IT_FS_KIND%"=="EXT" goto :TogExt
 set "FS_VAL=Hidden"
+set "FS_ON=1"
 set "FS_HEAD=%L_FS_5N%"
-set "_NEW=1"
 set "_MSG=%L_FS_HD_SHOWN%"
-goto :TogRead
+goto :Show
 
-:TogExt
-set "FS_VAL=HideFileExt"
-set "FS_HEAD=%L_FS_4N%"
-set "_NEW=0"
-set "_MSG=%L_FS_EX_SHOWN%"
-
-:TogRead
-rem An unreadable state counts as "off", so the first press still turns the
-rem switch on instead of dead ending.
-call :ReadState
-if not "%_ON%"=="1" goto :TogWrite
-set "_NEW=1"
-if /i "%IT_FS_KIND%"=="EXT" set "_MSG=%L_FS_EX_HIDDEN%"
-if /i not "%IT_FS_KIND%"=="EXT" set "_NEW=2"
-if /i not "%IT_FS_KIND%"=="EXT" set "_MSG=%L_FS_HD_HIDDEN%"
-
-:TogWrite
+:Show
 call "%IT_LIB%\ui.bat" :Header "%L_FS_TITLE% / %FS_HEAD%"
 echo.
-call reg add "%IT_ADV%" /v "%FS_VAL%" /t REG_DWORD /d %_NEW% /f >nul 2>&1
+call reg add "%IT_ADV%" /v "%FS_VAL%" /t REG_DWORD /d %FS_ON% /f >nul 2>&1
 
 rem Read back instead of trusting the exit code of reg: a policy lock can
-rem let the write succeed and the value still snap back. The raw hex text
-rem is compared because the "on" flag above is not the stored number.
-call :ReadState
-if /i not "%_RAW%"=="0x%_NEW%" goto :TogFail
+rem let the write succeed and the value still snap back. This is the only
+rem read on the page and it happens after the write, so "already shown"
+rem needs no branch of its own.
+set "_RAW="
+for /f "tokens=3" %%a in ('call reg query "%IT_ADV%" /v "%FS_VAL%" 2^>nul ^| findstr /i /c:"%FS_VAL%"') do set "_RAW=%%a"
+if /i not "%_RAW%"=="0x%FS_ON%" goto :ShowFail
 echo   %C_OK%%_MSG%%C_RST%
-goto :TogRefresh
+goto :Refresh
 
-:TogFail
+:ShowFail
 echo   %C_ERR%%L_FS_WFAIL%%C_RST%
-goto :TogEnd
+goto :ShowEnd
 
-:TogRefresh
+:Refresh
 rem Restarting the shell is the one destructive step on this page, so the
 rem decision order matters:
 rem   IT_FS_RESTART=Y      explicit yes, used by the test harness
@@ -177,13 +162,13 @@ rem   IT_FS_ANSWER set     unattended run: never restart on its own
 rem   otherwise            ask, defaulting to no
 rem Asking under a scripted run would be pointless anyway - with stdin
 rem closed choice cannot read a key and a failure must never count as yes.
-if /i "%IT_FS_RESTART%"=="Y" goto :TogRestart
-if /i "%IT_FS_RESTART%"=="N" goto :TogEnd
-if defined IT_FS_ANSWER goto :TogEnd
+if /i "%IT_FS_RESTART%"=="Y" goto :Restart
+if /i "%IT_FS_RESTART%"=="N" goto :ShowEnd
+if defined IT_FS_ANSWER goto :ShowEnd
 call :AskYN "%L_FS_RF_ASK%"
-if errorlevel 1 goto :TogEnd
+if errorlevel 1 goto :ShowEnd
 
-:TogRestart
+:Restart
 echo.
 if exist "%SystemRoot%\System32\taskkill.exe" (
     call taskkill /f /im explorer.exe >nul 2>&1
@@ -194,35 +179,20 @@ rem Most systems restart the shell by themselves, so wait first and only
 rem launch it when nothing came back. Launching unconditionally would pop
 rem an extra folder window on the machines that did restart on their own.
 call :WaitShell 20
-if "%_SH%"=="1" goto :TogShellUp
+if "%_SH%"=="1" goto :ShellUp
 start "" explorer.exe
 call :WaitShell 20
-:TogShellUp
+:ShellUp
 if "%_SH%"=="1" echo   %C_OK%%L_FS_RF_OK%%C_RST%
 if not "%_SH%"=="1" echo   %C_WARN%%L_FS_RF_NO%%C_RST%
-goto :TogEnd
+goto :ShowEnd
 
-:TogEnd
+:ShowEnd
 echo.
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 rem ---------------------------------------------------------------- helpers
-rem Read one DWORD from the Explorer Advanced key. Sets _ON=1 when the
-rem switch is already in its shown position and _RAW to the raw value text,
-rem which is what the write is verified against afterwards.
-:ReadState
-set "_RAW="
-set "_ON=0"
-for /f "tokens=3" %%a in ('call reg query "%IT_ADV%" /v "%FS_VAL%" 2^>nul ^| findstr /i /c:"%FS_VAL%"') do set "_RAW=%%a"
-if not defined _RAW exit /b 0
-if /i "%IT_FS_KIND%"=="EXT" goto :ReadExt
-if "%_RAW%"=="0x1" set "_ON=1"
-exit /b 0
-:ReadExt
-if "%_RAW%"=="0x0" set "_ON=1"
-exit /b 0
-
 rem Poll for the shell: explorer needs a moment to register again after
 rem being killed, and reporting success too early would be a lie.
 rem usage: call :WaitShell 20   -> sets _SH=1 when it is running
