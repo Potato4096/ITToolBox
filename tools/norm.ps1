@@ -1,10 +1,14 @@
 # ================================================================
-#  norm.ps1 - 构建辅助：把文件统一成 UTF-8（无 BOM）+ CRLF
-#  用途：本项目所有 .bat / .vbs / .ps1 / .txt 一律 UTF-8 + CRLF，
-#        用本脚本落盘可避免编辑器写入 BOM 或 LF 导致 cmd 解析失败。
-#        仅在开发机上使用，不参与工具箱运行。
-#  用法：powershell -NoProfile -File tools\norm.ps1 文件1 文件2 ...
-#        powershell -NoProfile -File tools\norm.ps1 lib\*.bat
+#  norm.ps1 - build helper: normalise files to UTF-8 (no BOM) + CRLF
+#  Purpose: every .bat / .vbs / .ps1 / .txt in this project is UTF-8
+#           with CRLF. Writing them through this script avoids stray
+#           BOMs or bare LF introduced by editors, both of which break
+#           cmd parsing.
+#  Development machine only, never part of the toolbox runtime.
+#  Usage: powershell -NoProfile -File tools\norm.ps1 file1 file2 ...
+#         powershell -NoProfile -File tools\norm.ps1 lib\*.bat
+#
+#  Must stay pure ASCII: see the note in lib\readkey.ps1.
 # ================================================================
 param(
     [Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)][string[]]$Files
@@ -19,7 +23,7 @@ foreach ($pattern in $Files) {
 
     foreach ($f in $items) {
         $text = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
-        # BOM 字符被 ReadAllText 吃掉后不会残留，这里再兜一次
+        # ReadAllText eats the BOM, strip a leftover one just in case
         $text = $text.TrimStart([char]0xFEFF)
         $text = $text -replace "`r`n", "`n"
         $text = $text -replace "`r", "`n"

@@ -24,7 +24,7 @@ L_CANCELED=Canceled. Nothing was changed.
 ; ---------------- main menu shell ----------------
 L_MENU_TITLE=Main menu
 L_MENU_HINT=For IT classes and everyday lab maintenance
-L_MENU_G2=Language · Help · Exit
+L_MENU_G2=Other
 L_FB_PROMPT=Type a number or letter and press Enter, b back, q exit
 L_FB_END=Input ended, returning.
 ; ---------------- section registry ----------------

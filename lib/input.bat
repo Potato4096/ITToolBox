@@ -50,8 +50,26 @@ rem ------------------------------------------------------------ arrow keys
 for /f "usebackq delims=" %%K in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0readkey.ps1" 2^>nul`) do (
     if not defined K set "K=%%K"
 )
-if defined K endlocal & set "IT_KEY=%K%" & exit /b 0
+if not defined K goto :KeysDead
 
+rem A printable character arrives as KEY:x. Turn it into an item index by
+rem looking it up in the key table, exactly like the fallback engine does:
+rem the menu engine only ever sees D<index>, so digits and letters behave
+rem the same and no key is special cased here.
+if /i "!K:~0,4!"=="KEY:" goto :KeysChar
+endlocal & set "IT_KEY=%K%" & exit /b 0
+
+:KeysChar
+set "C=!K:~4,1!"
+set "K=OTHER"
+for /l %%i in (1,1,%_CN%) do (
+    set "KY=!IT_MENU_%%i_KEY!"
+    if not defined KY set "KY=%%i"
+    if /i "!C!"=="!KY!" set "K=D%%i"
+)
+endlocal & set "IT_KEY=%K%" & exit /b 0
+
+:KeysDead
 rem No key came back: PowerShell blocked, script missing, or no console.
 rem Switch to single key mode for the rest of this run and keep going.
 endlocal & set "IT_KEYMODE=choice" & set "IT_KEY=OTHER" & exit /b 0
