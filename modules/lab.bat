@@ -7,6 +7,13 @@ rem  权限：本模块不自己判断权限。凡是需要管理员的动作，执行前调用
 rem        lib\elevate.bat :Run，由提权器决定原地执行还是 UAC 提权。
 rem        因此普通权限下打开本模块、浏览进程、查看防火墙状态都不受影响，
 rem        只有真正动手时才弹一次提权确认。
+rem
+rem  防火墙的两套命令模型：
+rem    Vista 及以上 —— netsh advfirewall，支持按规则名增删，可以只放行不关墙
+rem    XP / 2003    —— netsh firewall，只有总开关与程序/端口例外，没有规则名
+rem                    的概念，因此"一键放行"在 XP 上退化为"临时关闭防火墙"，
+rem                    界面会明确说明这一点，不会假装成功
+rem
 rem  模块契约见 modules\system.bat 头部说明
 rem ================================================================
 
@@ -22,13 +29,15 @@ set "IT_MENU_2_DESC=按序号 / 进程名 / PID 结束，适合处理卡死的程序"
 set "IT_MENU_3_NAME=一键放行防火墙"
 set "IT_MENU_3_DESC=添加入站与出站放行规则，防火墙保持开启"
 set "IT_MENU_4_NAME=查看防火墙状态"
-set "IT_MENU_4_DESC=三档配置开关状态与放行规则"
+set "IT_MENU_4_DESC=各档配置开关状态与放行规则"
 set "IT_MENU_5_NAME=临时关闭防火墙"
-set "IT_MENU_5_DESC=关闭全部三档配置，排障结束后请及时恢复"
+set "IT_MENU_5_DESC=关闭全部档位，排障结束后请及时恢复"
 set "IT_MENU_6_NAME=恢复防火墙默认"
 set "IT_MENU_6_DESC=删除放行规则并重新开启防火墙"
 set "IT_MENU_7_NAME=返回主菜单"
 set "IT_MENU_7_DESC="
+
+if not defined IT_NT5 call "%IT_LIB%\os.bat" :Init
 
 :Main
 call "%IT_LIB%\menu.bat" :Run
@@ -48,26 +57,23 @@ echo.
 echo   %C_DESC%正在扫描运行中的教学管理类进程...%C_RST%
 
 set "SCAN=%TEMP%\itb_classroom_scan.txt"
-if exist "%SCAN%" del /f /q "%SCAN%" >nul 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\lab.ps1" -Action scan -ListFile "%IT_DATA%\classroom-apps.txt" > "%SCAN%" 2>nul
+call "%IT_LIB%\lab.bat" :Scan "%IT_DATA%\classroom-apps.txt" "%SCAN%"
+if errorlevel 1 goto :ACT_1_NoTasklist
 
 set "CN=0"
-if exist "%SCAN%" for /f "usebackq tokens=1,2,3 delims=|" %%a in ("%SCAN%") do (
+if exist "%SCAN%" for /f "usebackq tokens=1,2 delims=|" %%a in ("%SCAN%") do (
     set /a CN+=1
     set "P_!CN!=%%a"
-    set "M_!CN!=%%b"
-    set "D_!CN!=%%c"
+    set "N_!CN!=%%b"
 )
 
 if "!CN!"=="0" goto :ACT_1_None
 echo.
 echo   %C_NAME%发现 !CN! 个可能的机房管理软件进程：%C_RST%
 echo.
-for /l %%i in (1,1,!CN!) do (
-    echo   %%i   PID !P_%%i!   !M_%%i!   !D_%%i!
-)
+for /l %%i in (1,1,!CN!) do echo   %%i   !N_%%i!   PID !P_%%i!
 echo.
-echo   %C_DESC%结果来自进程名清单与文件描述关键词匹配，可能存在误判。%C_RST%
+echo   %C_DESC%结果来自 data\classroom-apps.txt 的进程名匹配，可能有遗漏。%C_RST%
 echo.
 set "OK="
 set /p "OK=  输入 Y 结束以上全部进程，直接回车取消: "
@@ -80,7 +86,7 @@ call "%IT_LIB%\elevate.bat" :Run
 if errorlevel 1 goto :ACT_1_Abort
 
 rem 复查：重新扫描一次，看是否还有残留
-powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\lab.ps1" -Action scan -ListFile "%IT_DATA%\classroom-apps.txt" > "%SCAN%" 2>nul
+call "%IT_LIB%\lab.bat" :Scan "%IT_DATA%\classroom-apps.txt" "%SCAN%"
 set "REM=0"
 if exist "%SCAN%" for /f "usebackq tokens=1" %%a in ("%SCAN%") do set /a REM+=1
 set /a KILLED=CN-REM
@@ -123,6 +129,13 @@ echo   %C_DESC%已取消，未结束任何进程。%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
+:ACT_1_NoTasklist
+echo.
+echo   %C_WARN%本系统没有可用的 tasklist 命令，无法列举进程。%C_RST%
+echo   %C_DESC%XP 家庭版不带该命令，可改用任务管理器手动结束。%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
 rem ================================================================
 rem  2. 结束指定进程
 rem     输入序号（1-20）/ 进程名 / PID，三者自动判别
@@ -131,19 +144,19 @@ rem ================================================================
 :ACT_2
 call "%IT_LIB%\ui.bat" :Header 机房维护 / 结束指定进程
 echo.
-echo   %C_DESC%按内存占用排序的前 20 个进程：%C_RST%
+echo   %C_DESC%当前进程（前 20 个）：%C_RST%
 echo.
 
 set "PLIST=%TEMP%\itb_plist.txt"
-if exist "%PLIST%" del /f /q "%PLIST%" >nul 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\lab.ps1" -Action list -Top 20 > "%PLIST%" 2>nul
+call "%IT_LIB%\lab.bat" :List "%PLIST%"
+if errorlevel 1 goto :ACT_2_NoTasklist
 
 set "PN=0"
 if exist "%PLIST%" for /f "usebackq tokens=1,2,3 delims=|" %%a in ("%PLIST%") do (
     set /a PN+=1
-    set "PN_!PN!=%%b"
-    set "PP_!PN!=%%a"
-    echo   !PN!   %%b   %%c MB   PID %%a
+    set "PN_%%a=%%b"
+    set "PP_%%a=%%c"
+    echo   %%a   %%b   PID %%c
 )
 
 echo.
@@ -211,6 +224,21 @@ echo   %C_DESC%或该进程受系统保护。系统关键进程无法结束属于正常现象。%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
+:ACT_2_NoTasklist
+echo.
+echo   %C_WARN%本系统没有可用的 tasklist 命令，无法列举进程。%C_RST%
+echo   %C_DESC%仍可直接输入进程名或 PID 结束。%C_RST%
+echo.
+set "PNAME="
+set /p "PNAME=  进程名或 PID（直接回车返回）: "
+if not defined PNAME goto :Main
+set "PMODE=name"
+set "PDIG=1"
+for /f "delims=0123456789" %%x in ("!PNAME!") do set "PDIG=0"
+if "!PDIG!"=="1" set "PMODE=pid"
+set "PDESC=!PNAME!"
+goto :ACT_2_Ask
+
 :ACT_2_Cancel
 echo.
 echo   %C_DESC%已取消。%C_RST%
@@ -218,14 +246,17 @@ call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 rem ================================================================
-rem  防火墙命令包装：netsh 重定向时输出 UTF-8，需转码后回显
-rem  用法：call :FWShow show allprofiles state
+rem  防火墙命令包装
+rem  用法：call :FWShow advfirewall show allprofiles state
+rem        call :FWShow firewall show state
+rem  netsh 的输出在 936 代码页下就是 GBK，重定向后直接 type 即可，
+rem  不再需要额外的转码步骤
 rem ================================================================
 :FWShow
 set "FWF=%TEMP%\itb_fw.txt"
 if exist "%FWF%" del /f /q "%FWF%" >nul 2>&1
-netsh advfirewall %* > "%FWF%" 2>&1
-if exist "%FWF%" powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\show.ps1" -File "%FWF%"
+netsh %* > "%FWF%" 2>&1
+if exist "%FWF%" type "%FWF%"
 exit /b 0
 
 rem 检查指定放行规则是否存在：存在返回 0，不存在返回 1
@@ -245,6 +276,8 @@ rem ================================================================
 :ACT_3
 call "%IT_LIB%\ui.bat" :Header 机房维护 / 一键放行防火墙
 echo.
+if "%IT_NT5%"=="1" goto :ACT_3_XP
+
 echo   将添加两条 Windows 防火墙规则，允许全部入站与出站连接：
 echo.
 echo     %C_NAME%ITToolBox-AllowAll-In%C_RST%     入站放行
@@ -276,10 +309,20 @@ echo   %C_OK%两条放行规则均已生效。%C_RST%
 
 :ACT_3_Show
 echo.
-echo   %C_DESC%当前三档配置状态：%C_RST%
-call :FWShow show allprofiles state
+echo   %C_DESC%当前各配置档位状态：%C_RST%
+call :FWShow advfirewall show allprofiles state
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
+
+:ACT_3_XP
+echo   %C_WARN%当前系统为 Windows %IT_OS_NAME%，防火墙没有"规则"这个概念。%C_RST%
+echo   %C_DESC%XP 与 2003 的防火墙只有总开关和程序/端口例外，无法只放行不关墙。%C_RST%
+echo   %C_DESC%如果确实需要放行内网连接，只能临时关闭防火墙。%C_RST%
+echo.
+set "OK="
+set /p "OK=  改为临时关闭防火墙？输入 Y 执行，直接回车取消: "
+if /i not "!OK!"=="Y" goto :Main
+goto :ACT_5_Do
 
 :ACT_3_Fail
 echo.
@@ -293,14 +336,24 @@ rem ================================================================
 :ACT_4
 call "%IT_LIB%\ui.bat" :Header 机房维护 / 查看防火墙状态
 echo.
-echo   %C_NAME%三档配置状态%C_RST%
-call :FWShow show allprofiles state
+if "%IT_NT5%"=="1" goto :ACT_4_XP
+
+echo   %C_NAME%各配置档位状态%C_RST%
+call :FWShow advfirewall show allprofiles state
 echo.
 echo   %C_NAME%本工具添加的放行规则%C_RST%
-call :FWShow firewall show rule name="ITToolBox-AllowAll-In"
-call :FWShow firewall show rule name="ITToolBox-AllowAll-Out"
+call :FWShow advfirewall firewall show rule name="ITToolBox-AllowAll-In"
+call :FWShow advfirewall firewall show rule name="ITToolBox-AllowAll-Out"
 echo.
 echo   %C_DESC%若提示"没有与指定标准相匹配的规则"，说明尚未放行。%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:ACT_4_XP
+echo   %C_NAME%防火墙状态%C_RST%
+call :FWShow firewall show state
+echo.
+echo   %C_DESC%XP 与 2003 没有放行规则的概念，这里只显示总开关状态。%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
@@ -314,16 +367,22 @@ echo   %C_WARN%关闭后本机不再拦截任何入站连接，仅在排障时短暂使用。%C_RST%
 echo   %C_DESC%排障结束后请用"恢复防火墙默认"重新开启。%C_RST%
 echo.
 set "OK="
-set /p "OK=  输入 Y 关闭全部三档配置，直接回车取消: "
+set /p "OK=  输入 Y 关闭防火墙，直接回车取消: "
 if /i not "!OK!"=="Y" goto :Main
 
+:ACT_5_Do
 set "IT_ELEV_CMD=netsh advfirewall set allprofiles state off"
+if "%IT_NT5%"=="1" set "IT_ELEV_CMD=netsh firewall set opmode mode=disable"
 call "%IT_LIB%\elevate.bat" :Run
 if errorlevel 1 goto :ACT_5_Fail
 
 echo.
 echo   %C_OK%已下发改动，当前状态：%C_RST%
-call :FWShow show allprofiles state
+if "%IT_NT5%"=="1" (
+    call :FWShow firewall show state
+) else (
+    call :FWShow advfirewall show allprofiles state
+)
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
@@ -339,9 +398,11 @@ rem ================================================================
 :ACT_6
 call "%IT_LIB%\ui.bat" :Header 机房维护 / 恢复防火墙默认
 echo.
+if "%IT_NT5%"=="1" goto :ACT_6_XP
+
 echo   将执行两步：
 echo     1. 删除本工具添加的两条放行规则
-echo     2. 重新开启全部三档防火墙配置
+echo     2. 重新开启全部防火墙配置
 echo.
 set "OK="
 set /p "OK=  输入 Y 执行，直接回车取消: "
@@ -366,8 +427,25 @@ echo   %C_OK%放行规则已清理。%C_RST%
 
 :ACT_6_Show
 echo.
-echo   %C_DESC%当前三档配置状态：%C_RST%
-call :FWShow show allprofiles state
+echo   %C_DESC%当前各配置档位状态：%C_RST%
+call :FWShow advfirewall show allprofiles state
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:ACT_6_XP
+echo   将重新开启 Windows 防火墙总开关。
+echo.
+set "OK="
+set /p "OK=  输入 Y 执行，直接回车取消: "
+if /i not "!OK!"=="Y" goto :Main
+
+set "IT_ELEV_CMD=netsh firewall set opmode mode=enable"
+call "%IT_LIB%\elevate.bat" :Run
+if errorlevel 1 goto :ACT_6_Fail
+
+echo.
+echo   %C_OK%已重新开启防火墙。%C_RST%
+call :FWShow firewall show state
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 

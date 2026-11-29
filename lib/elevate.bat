@@ -29,6 +29,10 @@ rem       边界提前吃掉。
 rem    3) 一条命令串里可以用 & 串联多条命令，它们会在同一次提权里全部执行。
 rem       需要多个管理员动作时请合并，避免让用户连点几次 UAC。
 rem
+rem  兼容性：真正的提权动作交给 lib\elevate.vbs（WSH 从 XP 起系统自带）。
+rem        XP / 2003 没有 UAC，"属于管理员组"就等于拥有完整权限，
+rem        因此这两个系统上 :Check 走 net localgroup 判断，不会去调 UAC。
+rem
 rem  测试开关：
 rem    IT_ELEVATE_DRYRUN=1      只回显将要执行的命令，不执行、不弹 UAC
 rem    IT_ELEVATE_FAKE_ADMIN=1  假装已是管理员，用于验证原地执行分支
@@ -40,23 +44,29 @@ exit /b 0
 
 rem ------------------------------------------------------------ 权限检测
 :Check
+if not defined IT_NT5 call "%~dp0os.bat" :Init
+
 set "IT_ADMIN=0"
 set "IT_ADMIN_TAG=普通"
 if "%IT_ELEVATE_FAKE_ADMIN%"=="1" goto :CheckAdmin
 
-rem 快路径：fltmc 只有管理员能枚举文件系统过滤驱动，成功即说明已提权，
-rem 不必启动 PowerShell，冷启动能省下约 0.4 秒
+if "%IT_NT5%"=="1" goto :CheckNT5
+
+rem Vista 及以上：fltmc 只有管理员才能枚举文件系统过滤驱动，成功即已提权
 fltmc >nul 2>&1 && set "IT_ADMIN=1"
 if "%IT_ADMIN%"=="1" goto :CheckAdmin
 
-rem fltmc 在少数精简系统上缺失，用 net session 再试一次
+rem 少数精简系统删掉了 fltmc 或禁用了 Server 服务，用 net session 再试一次
 net session >nul 2>&1 && set "IT_ADMIN=1"
 if "%IT_ADMIN%"=="1" goto :CheckAdmin
+exit /b 1
 
-rem 慢路径：上面两条命令在 Server 服务被禁用时会误判为无权限，
-rem 最终以 .NET 身份信息为准，这条不会错
-powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\elevate.ps1" -Check
-if errorlevel 1 exit /b 1
+:CheckNT5
+rem XP / 2003 没有 UAC：只要账户在管理员组里，执行任何命令都不会被拦，
+rem 没有"未提权"这种状态，直接判定为管理员
+net localgroup administrators 2>nul | findstr /i /x /c:"%USERNAME%" >nul 2>&1 && set "IT_ADMIN=1"
+if "%IT_ADMIN%"=="1" goto :CheckAdmin
+exit /b 1
 
 :CheckAdmin
 set "IT_ADMIN=1"
@@ -65,6 +75,7 @@ exit /b 0
 
 rem ------------------------------------------------------------ 提权执行
 :Run
+if not defined IT_NT5 call "%~dp0os.bat" :Init
 rem 允许用第二个参数临时给命令，但推荐用 IT_ELEV_CMD
 if not "%~2"=="" set "IT_ELEV_CMD=%~2"
 if not defined IT_ELEV_CMD goto :RunNoCmd
@@ -81,10 +92,11 @@ if not exist "%IT_ELEV_DIR%" md "%IT_ELEV_DIR%" >nul 2>&1
 if not exist "%IT_ELEV_DIR%" set "IT_ELEV_DIR=%TEMP%"
 set "IT_ELEV_OUT=%IT_ELEV_DIR%\elev_out.txt"
 if exist "%IT_ELEV_OUT%" del /f /q "%IT_ELEV_OUT%" >nul 2>&1
+if exist "%IT_ELEV_OUT%.done" del /f /q "%IT_ELEV_OUT%.done" >nul 2>&1
 
 rem 权限未知时先查一次，避免明明是管理员还弹提示
 if not defined IT_ADMIN call "%~dp0elevate.bat" :Check
-rem 测试钩子：与 elevate.ps1 的 FAKE_ADMIN 对齐，否则批处理先说"正在申请提权"，
+rem 测试钩子：与内核里的 FAKE_ADMIN 对齐，否则批处理先说"正在申请提权"，
 rem 而内核其实原地执行，两条路径的说法自相矛盾
 if "%IT_ELEVATE_FAKE_ADMIN%"=="1" set "IT_ADMIN=1"
 
@@ -94,13 +106,15 @@ echo.
 echo   %C_DESC%该操作需要管理员权限，正在申请提权，请在弹出的系统窗口中选择"是"。%C_RST%
 
 :RunExec
-set "IT_ELEV_SW="
-if "%IT_ELEVATE_DRYRUN%"=="1" set "IT_ELEV_SW=-DryRun"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\elevate.ps1" -OutFile "%IT_ELEV_OUT%" %IT_ELEV_SW%
-set "IT_ELEV_RC=%errorlevel%"
+if not exist "%SystemRoot%\System32\cscript.exe" goto :RunNoWsh
 
-rem 回显输出：netsh 重定向写出的是 UTF-8 字节，交给 show.ps1 按实际编码解码
-if exist "%IT_ELEV_OUT%" powershell -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\show.ps1" -File "%IT_ELEV_OUT%"
+if "%IT_ELEVATE_DRYRUN%"=="1" set "IT_ELEV_DRYRUN=1"
+cscript //nologo //B "%~dp0elevate.vbs"
+set "IT_ELEV_RC=%errorlevel%"
+set "IT_ELEV_DRYRUN="
+
+rem 回显输出：临时批处理里已 chcp 936，文件本身就是 GBK，直接 type 即可
+if exist "%IT_ELEV_OUT%" type "%IT_ELEV_OUT%"
 
 rem 用完即清，避免下个动作漏赋值时误执行上一条命令
 set "IT_ELEV_CMD="
@@ -114,6 +128,13 @@ exit /b %IT_ELEV_RC%
 
 :RunOk
 exit /b 0
+
+:RunNoWsh
+echo.
+echo   %C_ERR%提权器：系统缺少 cscript.exe（Windows Script Host），无法申请提权。%C_RST%
+echo   %C_DESC%请右键本程序，选择"以管理员身份运行"后重试。%C_RST%
+set "IT_ELEV_CMD="
+exit /b 9009
 
 :RunNoCmd
 echo.

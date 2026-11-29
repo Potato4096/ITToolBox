@@ -18,7 +18,7 @@ set "IT_MENU_1_DESC=Windows 版本 / 计算机名 / 登录用户 / 环境变量"
 set "IT_TARGET_1=modules\system.bat"
 
 set "IT_MENU_2_NAME=硬件配置"
-set "IT_MENU_2_DESC=CPU / 内存 / 硬盘 / 显卡，可直接用于设备登记"
+set "IT_MENU_2_DESC=处理器 / 内存 / 硬盘 / 显卡，可直接用于设备登记"
 set "IT_TARGET_2=modules\hardware.bat"
 
 set "IT_MENU_3_NAME=机房维护"
@@ -42,7 +42,7 @@ set "IT_MENU_7_DESC=关机 / 重启 / 睡眠 / 休眠 / 重启到 BIOS"
 set "IT_TARGET_7=modules\power.bat"
 
 set "IT_MENU_8_NAME=设置与关于"
-set "IT_MENU_8_DESC=版本信息 / 权限状态 / 运行环境自检"
+set "IT_MENU_8_DESC=版本信息 / 操作方式 / 运行环境自检"
 set "IT_TARGET_8=modules\settings.bat"
 
 set "IT_MENU_9_NAME=退出"

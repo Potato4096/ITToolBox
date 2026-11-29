@@ -1,16 +1,21 @@
 @echo off
 rem ================================================================
 rem  menu.bat - 菜单引擎
-rem  职责：渲染菜单 -> 读键 -> 更新选中项 -> 回传结果（含数字直选）
+rem  职责：渲染菜单 -> 读键 -> 更新选中序号 -> 回传结果（含数字直选）
 rem  输入：IT_MENU_COUNT / IT_MENU_n_NAME / IT_MENU_n_DESC
 rem        IT_MENU_TITLE / IT_MENU_HINT
 rem  输出：IT_MENU_SEL    = 选中项序号（1 起）
-rem        IT_MENU_RESULT = OK（确认） / BACK（返回上一级）
-rem  约定：本文件不执行任何业务逻辑，只负责"选哪个"。
-rem  注意：本文件刻意不使用 setlocal。因为它内部会调用 input.bat，
-rem        而 setlocal/endlocal 会把子调用写入的变量回滚到进入前的快照，
-rem        导致按键脚本等状态被清掉。故所有临时变量统一加 IT_ 前缀，
-rem        延迟展开由入口脚本开启并被继承。
+rem        IT_MENU_RESULT = OK（确认） / BACK（返回上一层）
+rem  约束：本文件不执行任何业务逻辑，只决定"选哪一个"。
+rem
+rem  关于输入引擎：按键的具体来源由 input.bat 决定（方向键 / 单键直选 /
+rem  输入编号兜底），三者都归一化为同一套键码，因此本文件不区分引擎。
+rem  唯一区别是只有方向键有"移动选中"的概念，绘制时传 0 让界面不高亮。
+rem
+rem  注意：本文件故意不使用 setlocal，因为内部会调用 input.bat，一旦在
+rem        这里 setlocal/endlocal，子调用里写入的变量会被回滚成调用前的空值，
+rem        导致按键脚本状态丢失。所有对外变量统一用 IT_ 前缀，
+rem        延迟展开开关由入口脚本设置并被继承。
 rem ================================================================
 
 if /i not "%~1"==":Run" exit /b 0
@@ -24,7 +29,10 @@ set "IT_RESULT="
 set "IT_EMPTY=0"
 
 :Loop
-call "%~dp0ui.bat" :Draw %IT_SEL%
+rem 方向键引擎才画高亮；单键直选按一下就进去了，高亮只会误导
+set "IT_DRAWSEL=%IT_SEL%"
+if /i not "%IT_KEYMODE%"=="keys" set "IT_DRAWSEL=0"
+call "%~dp0ui.bat" :Draw %IT_DRAWSEL%
 call "%~dp0input.bat" :Read
 set "K=!IT_KEY!"
 
@@ -58,25 +66,27 @@ if /i "!K:~0,1!"=="D" (
     )
 )
 
-rem 无法读取原始按键时（stdin 被重定向 / PowerShell 不可用）：退化为行输入
+rem 无法读取原始按键时（标准输入被重定向，或 choice 不可用），
+rem 退化为"输入编号后回车"，保证脚本在非交互环境下仍可自动跑通
 if /i "!K!"=="FALLBACK" goto :Fallback
 goto :Loop
 
 :Fallback
 echo.
-echo   请输入编号并回车，输入 q 返回
+echo   请输入编号并回车，或直接按 q 返回
 set "IT_N="
 set /p "IT_N=> "
 if defined IT_N goto :FallbackParse
-rem 连续空输入说明输入流已结束，避免无人值守时空转
+rem 连续三次空输入说明输入已经结束（例如重定向文件读到底），此时返回。
+rem 注意这里不再重绘菜单：输入已经结束，重绘只会刷屏。
 set /a IT_EMPTY+=1
 if !IT_EMPTY! geq 3 (
     echo.
-    echo   输入流已结束，返回上一级。
+    echo   输入已结束，返回上一层。
     set "IT_RESULT=BACK"
     goto :Done
 )
-goto :Loop
+goto :Fallback
 
 :FallbackParse
 set "IT_EMPTY=0"
