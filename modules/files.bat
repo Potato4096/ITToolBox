@@ -111,6 +111,11 @@ call "%IT_LIB%\core.bat" :NotReady
 goto :Main
 
 rem ---------------------------------------------------------------- toggles
+rem Both items are one click flips: the menu name says what they turn on,
+rem and pressing the same item again turns it back off. Reading the state
+rem is only needed to pick the direction - no "are you sure" step and no
+rem state line, because a teacher repeating this on 40 machines pays for
+rem every extra keystroke.
 :ACT_4
 set "IT_FS_KIND=EXT"
 goto :Toggle
@@ -120,60 +125,43 @@ set "IT_FS_KIND=HID"
 goto :Toggle
 
 :Toggle
-rem One routine for both switches; only the value name and the wording
-rem differ, so a third display switch costs six lines here.
+rem The two switches do not share a numbering:
+rem   HideFileExt  0 = shown, 1 = hidden
+rem   Hidden       1 = shown, 2 = hidden
 if /i "%IT_FS_KIND%"=="EXT" goto :TogExt
 set "FS_VAL=Hidden"
 set "FS_HEAD=%L_FS_5N%"
-goto :TogDisp
+set "_NEW=1"
+set "_MSG=%L_FS_HD_SHOWN%"
+goto :TogRead
 
 :TogExt
 set "FS_VAL=HideFileExt"
 set "FS_HEAD=%L_FS_4N%"
+set "_NEW=0"
+set "_MSG=%L_FS_EX_SHOWN%"
 
-:TogDisp
+:TogRead
+rem An unreadable state counts as "off", so the first press still turns the
+rem switch on instead of dead ending.
+call :ReadState
+if not "%_ON%"=="1" goto :TogWrite
+set "_NEW=1"
+if /i "%IT_FS_KIND%"=="EXT" set "_MSG=%L_FS_EX_HIDDEN%"
+if /i not "%IT_FS_KIND%"=="EXT" set "_NEW=2"
+if /i not "%IT_FS_KIND%"=="EXT" set "_MSG=%L_FS_HD_HIDDEN%"
+
+:TogWrite
 call "%IT_LIB%\ui.bat" :Header "%L_FS_TITLE% / %FS_HEAD%"
 echo.
-call :ReadState
-echo   %L_FS_ST%	%_ST%
-echo.
-
-rem Pick the direction: whatever the state is now, the action is the
-rem opposite of it. An unreadable state is treated as "off" so the user
-rem still gets a way to switch it on.
-rem _NEW is the raw DWORD to write, and the two switches do not share a
-rem numbering: HideFileExt 0 = shown, while Hidden 1 = shown and 2 = off.
-if /i "%IT_FS_KIND%"=="EXT" goto :TogDirExt
-set "_NEW=1"
-set "_ASK=%L_FS_HD_ON%"
-if "%_ON%"=="1" set "_NEW=2"
-if "%_ON%"=="1" set "_ASK=%L_FS_HD_OFF%"
-goto :TogAsk
-
-:TogDirExt
-set "_NEW=0"
-set "_ASK=%L_FS_EX_ON%"
-if "%_ON%"=="1" set "_NEW=1"
-if "%_ON%"=="1" set "_ASK=%L_FS_EX_OFF%"
-
-:TogAsk
-call :AskYN "%_ASK%"
-if errorlevel 1 goto :TogCancel
-
 call reg add "%IT_ADV%" /v "%FS_VAL%" /t REG_DWORD /d %_NEW% /f >nul 2>&1
 
 rem Read back instead of trusting the exit code of reg: a policy lock can
-rem let the write succeed and the value still snap back. Compare the raw
-rem hex text, because the boolean above is not the stored number.
+rem let the write succeed and the value still snap back. The raw hex text
+rem is compared because the "on" flag above is not the stored number.
 call :ReadState
-echo.
-if not "%_GOT%"=="1" goto :TogFail
 if /i not "%_RAW%"=="0x%_NEW%" goto :TogFail
-rem Show the state as read back, not as intended: if the write half worked
-rem the user sees the truth here before the message.
-echo   %L_FS_ST%	%_ST%
-echo.
-echo   %C_OK%%L_FS_WROTE%%C_RST%
+echo   %C_OK%%_MSG%%C_RST%
 goto :TogRefresh
 
 :TogFail
@@ -214,37 +202,25 @@ if "%_SH%"=="1" echo   %C_OK%%L_FS_RF_OK%%C_RST%
 if not "%_SH%"=="1" echo   %C_WARN%%L_FS_RF_NO%%C_RST%
 goto :TogEnd
 
-:TogCancel
-echo.
-echo   %L_CANCELED%
-
 :TogEnd
 echo.
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 rem ---------------------------------------------------------------- helpers
-rem Read one DWORD from the Explorer Advanced key.
-rem Sets _GOT=1 when the value was actually read, _ON=1 when the switch is
-rem in its "on" position, _ST to the text shown on the page.
+rem Read one DWORD from the Explorer Advanced key. Sets _ON=1 when the
+rem switch is already in its shown position and _RAW to the raw value text,
+rem which is what the write is verified against afterwards.
 :ReadState
-set "_V="
 set "_RAW="
-set "_GOT=0"
 set "_ON=0"
-set "_ST=%L_NA%"
-for /f "tokens=3" %%a in ('call reg query "%IT_ADV%" /v "%FS_VAL%" 2^>nul ^| findstr /i /c:"%FS_VAL%"') do set "_V=%%a"
-if not defined _V exit /b 0
-set "_GOT=1"
-set "_RAW=%_V%"
+for /f "tokens=3" %%a in ('call reg query "%IT_ADV%" /v "%FS_VAL%" 2^>nul ^| findstr /i /c:"%FS_VAL%"') do set "_RAW=%%a"
+if not defined _RAW exit /b 0
 if /i "%IT_FS_KIND%"=="EXT" goto :ReadExt
-if "%_V%"=="0x1" set "_ON=1"
-goto :ReadText
+if "%_RAW%"=="0x1" set "_ON=1"
+exit /b 0
 :ReadExt
-if "%_V%"=="0x0" set "_ON=1"
-:ReadText
-if "%_ON%"=="1" set "_ST=%L_FS_ST_ON%"
-if "%_ON%"=="0" set "_ST=%L_FS_ST_OFF%"
+if "%_RAW%"=="0x0" set "_ON=1"
 exit /b 0
 
 rem Poll for the shell: explorer needs a moment to register again after
@@ -262,9 +238,10 @@ if not errorlevel 1 set "_SH=1"
 exit /b 0
 
 rem Yes/no question, 0 = yes, 1 = no.
-rem IT_FS_ANSWER=Y / N skips the prompt, used by the regression run so it
-rem never touches the registry or the shell. IT_FS_ANSWER=N also skips the
-rem write itself, so the whole page stays read only.
+rem IT_FS_ANSWER=Y / N answers the restart question without a prompt, used
+rem by the regression run. It only covers the restart: the registry write
+rem itself is never skipped, because a scripted run that changes nothing
+rem could not tell a broken write from a quiet one.
 :AskYN
 if defined IT_FS_ANSWER if /i "%IT_FS_ANSWER%"=="Y" exit /b 0
 if defined IT_FS_ANSWER exit /b 1
