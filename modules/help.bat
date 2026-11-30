@@ -30,6 +30,11 @@ echo     %L_HP_PWR1%
 echo     %L_HP_PWR2%
 echo.
 
+echo   %C_NAME%%L_HP_QA_T%%C_RST%
+echo     %L_HP_QA1%
+echo     %L_HP_QA2%
+echo.
+
 echo   %C_NAME%%L_HP_LANG_T%%C_RST%
 echo     %L_HP_LANG1%
 echo     %L_HP_LANG2%

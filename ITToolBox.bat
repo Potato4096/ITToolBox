@@ -46,7 +46,7 @@ if "%IT_ROOT:~-1%"=="\" set "IT_ROOT=%IT_ROOT:~0,-1%"
 set "IT_LIB=%IT_ROOT%\lib"
 set "IT_MOD=%IT_ROOT%\modules"
 set "IT_DATA=%IT_ROOT%\data"
-set "IT_VERSION=0.6.0"
+set "IT_VERSION=0.7.0"
 
 rem ---------------- OS version ----------------
 rem Must run before core.bat: colour support depends on the OS version.
@@ -93,6 +93,18 @@ if /i "!TARGET!"==":Quit" goto :Quit
 
 set "SPATH=%IT_ROOT%\!TARGET!"
 set "IT_MENU_MAIN="
+rem A module menu is usually shorter than the main menu, and the leftover
+rem key / group of a main menu item would show up on it (an eighth module
+rem item would inherit "L", the language key of the main menu). Clear the
+rem whole set before handing over; every module entry sets its own NAME /
+rem DESC / KEY, and ui.bat falls back to the index when KEY is missing.
+for /l %%i in (1,1,12) do (
+    set "IT_MENU_%%i_NAME="
+    set "IT_MENU_%%i_DESC="
+    set "IT_MENU_%%i_KEY="
+    set "IT_MENU_%%i_GROUP="
+)
+set "IT_MENU_G2_TITLE="
 if exist "!SPATH!" call "!SPATH!"
 goto :MainMenu
 
