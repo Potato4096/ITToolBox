@@ -24,10 +24,12 @@ rem          standard user    -> one UAC prompt, run elevated, echo output
 rem        Returns the command's own exit code; 1223 = UAC cancelled.
 rem
 rem    call elevate.bat :RunAsAdmin     open an administrator console
-rem    call elevate.bat :RunAsSystem    open a SYSTEM console
-rem    call elevate.bat :RunAsTI        open a TrustedInstaller console
-rem        All three return 0 = opened, 1 = failed or cancelled,
+rem    call elevate.bat :RunAsSystem    run IT_ELEV_CMD as SYSTEM
+rem    call elevate.bat :RunAsTI        run IT_ELEV_CMD as TrustedInstaller
+rem        All three return 0 = done, 1 = failed or cancelled,
 rem        2 = not available on this machine (see lib\env.bat).
+rem        The SYSTEM and TI entries run a command, not a console: batch
+rem        cannot move a window into the user session, see the note below.
 rem
 rem  No entry has a single method: each one walks a chain and only reports
 rem  failure when every link is used up. lib\env.bat says which links are
@@ -37,8 +39,8 @@ rem    entry          method 1            method 2           method 3
 rem    ------------   -----------------   ----------------   --------------
 rem    RunElevated    PS Start-Process    WSH ShellExecute   -
 rem    RunAsAdmin     PS Start-Process    WSH ShellExecute   -
-rem    RunAsSystem    ScheduledTasks      schtasks.exe       at (XP only)
-rem    RunAsTI        ScheduledTasks      schtasks.exe       -
+rem    RunAsSystem    schtasks.exe        at /interactive    -
+rem    RunAsTI        schtasks.exe        -                  -
 rem
 rem  Why those links:
 rem    Admin  - Start-Process -Verb RunAs is a single documented call and
@@ -46,21 +48,33 @@ rem             reports the real exit code; ShellExecute "runas" is the
 rem             fallback because WSH has shipped since Windows 98 and still
 rem             works when PowerShell is missing, blocked by policy or
 rem             running in Constrained Language mode.
-rem    SYSTEM - needs a host that already runs as SYSTEM. The ScheduledTasks
-rem             cmdlets take program and arguments as separate parameters
-rem             and quote them correctly, with the principal spelled out as
-rem             LogonType ServiceAccount; schtasks.exe is the same idea with
-rem             a single command line and no module requirement, so it is
-rem             kept for Windows 7 and earlier; XP has neither and is served
-rem             by "at", whose scheduler runs as SYSTEM by design.
-rem    TI     - the same host chain, and then one step more. The jump from
-rem             SYSTEM to TrustedInstaller is a token duplication, which
-rem             batch cannot express, so there is no third link: a half
-rem             working fallback would be worse than a clean no.
+rem    SYSTEM - needs a host that already runs as SYSTEM, and only the task
+rem             scheduler can be told to run something as SYSTEM without
+rem             credentials. schtasks.exe ships with every Windows from XP
+rem             on and takes the account as /ru SYSTEM, so the whole route
+rem             is batch and nothing else. Windows XP additionally runs the
+rem             task in the interactive session (/interactive), which is
+rem             the one platform where a SYSTEM window can be seen.
+rem    TI     - the same task host, then one step more: the jump from SYSTEM
+rem             to TrustedInstaller is a token duplication, which batch
+rem             cannot express, so elevate.ps1 is started inside the task
+rem             and there is no third link. XP has no TrustedInstaller.
+rem
+rem  Why SYSTEM does not open a console: since Vista a scheduled task runs
+rem  in session 0, a session with no desktop, so a window started there is
+rem  invisible no matter what. Moving it to the user session needs
+rem  CreateProcessAsUser plus a rewritten token session id, i.e. native
+rem  code, i.e. PowerShell. Rather than depend on that, the SYSTEM entry
+rem  runs one command and brings its output and exit code back to this
+rem  window - which is what every module actually needs.
 rem
 rem  Usage:
 rem    set "IT_ELEV_CMD=taskkill /F /PID 1234"
 rem    call "%IT_LIB%\elevate.bat" :RunElevated
+rem    if errorlevel 1 goto :failure
+rem
+rem    set "IT_ELEV_CMD=reg add HKLM\... /f"
+rem    call "%IT_LIB%\elevate.bat" :RunAsSystem
 rem    if errorlevel 1 goto :failure
 rem
 rem  Three hard rules:
@@ -82,8 +96,8 @@ rem
 rem  Test switches:
 rem    IT_ELEVATE_DRYRUN=1      echo the command, run nothing, no UAC
 rem    IT_ELEVATE_FAKE_ADMIN=1  pretend to be elevated, for the in-place path
-rem    IT_ELEV_DRYRUN=1         console entries: print the chosen methods only
-rem    IT_ELEV_TASK_DRYRUN=1    print the task action instead of registering
+rem    IT_ELEV_DRYRUN=1         entries: print the chosen methods only
+rem    IT_ELEV_TASK_DRYRUN=1    print the task command, register nothing
 rem
 rem  Must stay pure ASCII: see the encoding note in ITToolBox.bat.
 rem ================================================================
@@ -253,6 +267,7 @@ rem stays open instead of a command that runs once).
 
 :RunAsAdmin
 call :Need
+call :ProbeEnv
 if "%IT_ELEV_DRYRUN%"=="1" goto :AdminDry
 if "%IT_ADMIN%"=="1" goto :AdminHere
 if "%IT_ENV_ADM%"=="ps" goto :AdminPS
@@ -286,44 +301,70 @@ exit /b 1
 
 :AdminDry
 echo   [dry-run] admin console
-echo   [dry-run] chain: %IT_ENV_ADM% ^> vbs
+if "%IT_ENV_ADM%"=="ps" echo   [dry-run] chain: ps ^> vbs
+if not "%IT_ENV_ADM%"=="ps" echo   [dry-run] chain: vbs
 echo   [dry-run] cwd=%IT_ADV_CWD%
 exit /b 0
 
-rem ---------------------------------------------------------------- system
+rem ---------------------------------------------------------------- system / TI
+rem Both entries run one command under a higher identity, through a scheduled
+rem task: the task scheduler is the only thing that can be told to run as
+rem SYSTEM without a password, and schtasks.exe ships with every Windows from
+rem XP on, so the whole route is batch and nothing else.
+rem
+rem No console: since Vista a task runs in session 0, a session without a
+rem desktop, so a window started there can never be seen. Moving it to the
+rem user session needs CreateProcessAsUser and a rewritten token session id -
+rem native code, i.e. PowerShell. The entry runs the command instead and
+rem brings its output and exit code back here, which is what the modules
+rem actually need and what always works.
+
 :RunAsSystem
 set "IT_ADV_TGT=System"
-goto :ConsoleGo
+goto :TaskGo
 
 :RunAsTI
 set "IT_ADV_TGT=TrustedInstaller"
-goto :ConsoleGo
+goto :TaskGo
 
-:ConsoleGo
+:TaskGo
 call :Need
 if "%IT_ADV_TGT%"=="System" if "%IT_ENV_SYS%"=="none" exit /b 2
 if "%IT_ADV_TGT%"=="TrustedInstaller" if "%IT_ENV_TIM%"=="none" exit /b 2
-if "%IT_ELEV_DRYRUN%"=="1" goto :ConsoleDry
-if "%IT_ADMIN%"=="1" goto :ConsoleHere
+
+rem With no command given, prove the identity instead of doing nothing: the
+rem entry is reachable from the menu, where nobody types anything. The
+rem default is filled in before the dry run so it can be printed as well.
+if defined IT_ELEV_CMD goto :TaskDefaultDone
+if not "%IT_ADV_TGT%"=="System" goto :TaskDefaultDone
+set "IT_ELEV_CMD=whoami /user"
+:TaskDefaultDone
+
+if "%IT_ELEV_DRYRUN%"=="1" goto :TaskDry
+if "%IT_ADMIN%"=="1" goto :TaskHere
 
 rem Not elevated: a task can only be registered by an administrator, so walk
 rem the ordinary admin chain and re-enter at :HostWorker in the elevated
-rem window. The target travels in the environment, which ShellExecute passes
-rem along, so nothing has to be quoted into a command line.
+rem window. The command and the target both travel in the environment, which
+rem ShellExecute passes along, so nothing has to be quoted into a command line.
+rem IT_ELEV_CMD itself is taken by the re-entry command, so the caller's
+rem command waits in IT_SYS_CMD.
 echo.
 echo   %C_DESC%%L_EL_NEED%%C_RST%
+set "IT_SYS_CMD=%IT_ELEV_CMD%"
 set "IT_ELEV_CMD=call "%IT_LIB%\elevate.bat" :HostWorker"
 call "%~f0" :RunElevated
 exit /b %errorlevel%
 
-:ConsoleHere
+:TaskHere
 call :HostWorker
 exit /b %errorlevel%
 
-:ConsoleDry
-echo   [dry-run] %IT_ADV_TGT% console
+:TaskDry
+echo   [dry-run] target: %IT_ADV_TGT%
 echo   [dry-run] system chain: %IT_ENV_SYS%
 echo   [dry-run] ti chain: %IT_ENV_TIM%
+if "%IT_ADV_TGT%"=="System" echo   [dry-run] command: %IT_ELEV_CMD%
 echo   [dry-run] cwd=%IT_ADV_CWD%
 exit /b 0
 
@@ -333,116 +374,150 @@ rem points it at this same script, waits for the verdict, removes the host.
 
 :HostWorker
 call "%~dp0env.bat" :Init
-call "%~dp0env.bat" :Probe
-call "%~dp0env.bat" :Pick
+rem The elevated window is a bare cmd.exe: it has no language pack and no
+rem colours loaded, so the messages below would print as nothing at all.
+call "%~dp0i18n.bat" :Init
+if not defined C_DESC set "C_DESC="
+if not defined C_ERR  set "C_ERR="
+if not defined C_RST  set "C_RST="
+if defined IT_SYS_CMD set "IT_ELEV_CMD=%IT_SYS_CMD%"
+set "IT_SYS_CMD="
 if not defined IT_ADV_TGT set "IT_ADV_TGT=System"
+rem Only the TrustedInstaller route needs a PowerShell verdict. The SYSTEM
+rem route must not start one just to be told what it already knows.
+if "%IT_ADV_TGT%"=="TrustedInstaller" call "%~dp0env.bat" :Probe
+call "%~dp0env.bat" :Pick
 if not defined IT_ADV_CWD set "IT_ADV_CWD=%SystemRoot%"
 if not exist "%IT_ADV_CWD%" set "IT_ADV_CWD=%SystemRoot%"
 call :PathArg
 
-rem XP: no schtasks /ru SYSTEM, but "at" is served by the task scheduler,
-rem which runs as SYSTEM by design.
-if "%IT_NT5%"=="1" if "%IT_ADV_TGT%"=="System" goto :HostAt
-
-rem No ScheduledTasks module (Windows 7 and earlier): do not spend a
-rem PowerShell start-up just to be told so.
-if not "%IT_ENV_PSTASK%"=="1" goto :HostSched
-
-rem ---- method 1: ScheduledTasks cmdlets
-:HostTask
-if not "%IT_ENV_PSOK%"=="1" goto :HostSched
+rem C:\Users\Public is writable for the current user and for SYSTEM alike;
+rem a standard user's %TEMP% is not, and the elevated window may belong to
+rem another administrator account.
 set "IT_ELEV_DIR=%PUBLIC%\ITToolBox"
 if not exist "%IT_ELEV_DIR%" md "%IT_ELEV_DIR%" >nul 2>&1
 if not exist "%IT_ELEV_DIR%" set "IT_ELEV_DIR=%TEMP%"
-set "RES=%IT_ELEV_DIR%\itb_console.txt"
+set "IT_ELEV_RUN=%IT_ELEV_DIR%\itb_sys_run.bat"
+set "IT_ELEV_OUT=%IT_ELEV_DIR%\itb_sys_out.txt"
+set "RES=%IT_ELEV_OUT%.done"
+if "%IT_ADV_TGT%"=="TrustedInstaller" set "RES=%IT_ELEV_DIR%\itb_ti.txt"
+if exist "%IT_ELEV_RUN%" del /f /q "%IT_ELEV_RUN%" >nul 2>&1
+if exist "%IT_ELEV_OUT%" del /f /q "%IT_ELEV_OUT%" >nul 2>&1
 if exist "%RES%" del /f /q "%RES%" >nul 2>&1
 
-"%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0elevate.ps1" -Register -Target %IT_ADV_TGT% -Cwd "%IT_ADV_CWDARG%" -Result "%RES%" 2>nul
-set "_RC=%errorlevel%"
-if "%_RC%"=="0" goto :HostOk
-rem 2 = no ScheduledTasks module, 4 = the service refused the registration.
-rem Both mean this link is unusable, not that the job is impossible.
-if "%_RC%"=="2" goto :HostSched
-if "%_RC%"=="4" goto :HostSched
-goto :HostFail
+if "%IT_ADV_TGT%"=="TrustedInstaller" goto :HostTI
 
-rem ---- method 2: schtasks.exe (Windows 7 and earlier: no ScheduledTasks module)
+rem The task runs in the background, so say something instead of leaving the
+rem window silent for up to a minute.
+echo.
+echo   %C_DESC%%L_AD_RUNNING%%C_RST%
+
+rem ---- SYSTEM: the command itself is the task action, wrapped in a batch so
+rem the scheduler gets one plain file path. The wrapper is written by
+rem elevate.vbs and not by echo: a command carries quotes, ampersands and
+rem redirects, and echo would read every one of them as syntax.
+set "IT_ELEV_MODE=build"
+set "IT_ELEV_BAT=%IT_ELEV_RUN%"
+set "IT_ELEV_DONE=%RES%"
+cscript //nologo //B "%~dp0elevate.vbs"
+set "IT_ELEV_MODE="
+set "IT_ELEV_BAT="
+set "IT_ELEV_DONE="
+if exist "%IT_ELEV_RUN%" goto :HostSched
+
+rem WSH missing or disabled: write the wrapper with echo instead. Everything
+rem a scheduler needs is still there; the only loss is that a command holding
+rem quotes, & or a redirect has to be written by hand, which the entry point
+rem says when it offers the box.
+:HostSysEcho
+>"%IT_ELEV_RUN%" echo @echo off
+>>"%IT_ELEV_RUN%" echo chcp 936 ^>nul 2^>nul
+>>"%IT_ELEV_RUN%" echo cd /d "%IT_ADV_CWD%"
+>>"%IT_ELEV_RUN%" echo call :__RUN ^>"%IT_ELEV_OUT%" 2^>^&1
+>>"%IT_ELEV_RUN%" echo ^>"%RES%" echo %%errorlevel%%
+>>"%IT_ELEV_RUN%" echo exit /b 0
+>>"%IT_ELEV_RUN%" echo :__RUN
+>>"%IT_ELEV_RUN%" echo %IT_ELEV_CMD%
+if not exist "%IT_ELEV_RUN%" goto :HostFail
+goto :HostSched
+
+rem ---- TI: the task action is the token engine. The task makes it SYSTEM,
+rem the engine duplicates the TrustedInstaller token, puts the console back
+rem into the user session and writes its exit code into %RES%.
+:HostTI
+>"%IT_ELEV_RUN%" echo @echo off
+>>"%IT_ELEV_RUN%" echo "%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0elevate.ps1" -Target TrustedInstaller -Cwd "%IT_ADV_CWDARG%" -Result "%RES%"
+
 :HostSched
-set "IT_ELEV_DIR=%PUBLIC%\ITToolBox"
-if not exist "%IT_ELEV_DIR%" md "%IT_ELEV_DIR%" >nul 2>&1
-if not exist "%IT_ELEV_DIR%" set "IT_ELEV_DIR=%TEMP%"
-set "RES=%IT_ELEV_DIR%\itb_console.txt"
-if exist "%RES%" del /f /q "%RES%" >nul 2>&1
-
 rem The action is a small batch file rather than a long quoted /tr: the task
-rem service stores one string, and quotes inside it are the classic source
-rem of "the task runs but nothing happens".
-set "RUNBAT=%IT_ELEV_DIR%\itb_console.bat"
-if exist "%RUNBAT%" del /f /q "%RUNBAT%" >nul 2>&1
->"%RUNBAT%" echo @echo off
->>"%RUNBAT%" echo chcp 936 ^>nul 2^>nul
->>"%RUNBAT%" echo "%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%IT_LIB%\elevate.ps1" -Target %IT_ADV_TGT% -Cwd "%IT_ADV_CWDARG%" -Result "%RES%"
-
-rem 8.3 name: never contains spaces, so /tr needs no quoting at all.
-for %%I in ("%RUNBAT%") do set "RUNSHORT=%%~sI"
-if not defined RUNSHORT set "RUNSHORT=%RUNBAT%"
-
+rem service stores one command line, and quotes inside it are the classic
+rem source of "the task runs but nothing happens". An 8.3 name never holds a
+rem space, so /tr needs no quoting at all.
+for %%I in ("%IT_ELEV_RUN%") do set "RUNSHORT=%%~sI"
+if not defined RUNSHORT set "RUNSHORT=%IT_ELEV_RUN%"
 set "TASK=ITToolBox%RANDOM%%RANDOM%"
+
+if "%IT_ELEV_TASK_DRYRUN%"=="1" goto :HostShow
+rem XP has schtasks as well, but its scheduler only guarantees an
+rem interactive run through "at", so take that road straight away.
+if "%IT_NT5%"=="1" goto :HostAt
+
 schtasks /create /tn "%TASK%" /tr "%RUNSHORT%" /sc once /st 00:00 /ru SYSTEM /rl HIGHEST /f >nul 2>&1
 if errorlevel 1 goto :HostFail
 schtasks /run /tn "%TASK%" >nul 2>&1
+set "_MAX=60"
+goto :HostWait
 
-rem Poll for the verdict: about one second per round, forty rounds.
-set "_N=0"
+rem ---- at /interactive, XP only: there the interactive session is the one
+rem the user sits in, so the command really does end up on the desktop. It
+rem fires on a minute boundary, hence the longer wait.
+:HostAt
+net start schedule >nul 2>&1
+set "_T="
+call :AtTime
+at %HHMM% /interactive "%IT_ELEV_RUN%" >nul 2>&1
+if errorlevel 1 goto :HostFail
+set "_MAX=120"
+
 :HostWait
+set "_N=0"
+:HostWaitLoop
 if exist "%RES%" goto :HostRead
 set /a _N+=1
-if %_N% geq 40 goto :HostFail
+if %_N% geq %_MAX% goto :HostFail
 ping -n 2 127.0.0.1 >nul 2>&1
-goto :HostWait
+goto :HostWaitLoop
 
 :HostRead
 set "_RC="
 set /p _RC=<"%RES%"
-schtasks /delete /tn "%TASK%" /f >nul 2>&1
-if exist "%RUNBAT%" del /f /q "%RUNBAT%" >nul 2>&1
+if defined TASK if not "%TASK%"=="" schtasks /delete /tn "%TASK%" /f >nul 2>&1
 if not defined _RC goto :HostFail
-if "%_RC%"=="0" goto :HostOk
-goto :HostFail
+rem The output of a SYSTEM command is echoed here: this window is the only
+rem place the user can see it. A TI run has no such file, its window is real.
+if exist "%IT_ELEV_OUT%" if not "%IT_ADV_TGT%"=="TrustedInstaller" type "%IT_ELEV_OUT%"
+call :CleanFiles
+if "%_RC%"=="0" exit /b 0
+echo.
+echo   %C_ERR%%L_AD_CMDFAIL% %_RC%%C_RST%
+exit /b 1
 
-:HostOk
-if defined RES if exist "%RES%" del /f /q "%RES%" >nul 2>&1
-if defined RUNBAT if exist "%RUNBAT%" del /f /q "%RUNBAT%" >nul 2>&1
+:HostShow
+echo   [task] action: %IT_ELEV_RUN%
+echo   [task] schtasks /create /tn "%TASK%" /tr "%RUNSHORT%" /sc once /st 00:00 /ru SYSTEM /rl HIGHEST /f
 exit /b 0
 
 :HostFail
 if defined TASK if not "%TASK%"=="" schtasks /delete /tn "%TASK%" /f >nul 2>&1
-if defined RUNBAT if exist "%RUNBAT%" del /f /q "%RUNBAT%" >nul 2>&1
-if defined RES if exist "%RES%" del /f /q "%RES%" >nul 2>&1
+call :CleanFiles
 echo.
 echo   %C_ERR%%L_AD_TASKFAIL%%C_RST%
 exit /b 1
 
-rem ---- method 3: at /interactive, XP only
-rem It fires on a minute boundary, so the module tells the user to expect a
-rem short wait instead of an instant window.
-:HostAt
-set "IT_ELEV_DIR=%PUBLIC%\ITToolBox"
-if not exist "%IT_ELEV_DIR%" md "%IT_ELEV_DIR%" >nul 2>&1
-if not exist "%IT_ELEV_DIR%" set "IT_ELEV_DIR=%TEMP%"
-set "RUNBAT=%IT_ELEV_DIR%\itb_console.bat"
-
->"%RUNBAT%" echo @echo off
->>"%RUNBAT%" echo start "" cmd.exe /k cd /d "%IT_ADV_CWD%"
-
-net start schedule >nul 2>&1
-rem _T must be cleared here: entered twice in one session it would keep the
-rem first call's clock reading. The :AtTime entry point still accepts an
-rem injected _T when it is called directly.
-set "_T="
-call :AtTime
-at %HHMM% /interactive "%RUNBAT%" >nul 2>&1
-if errorlevel 1 goto :HostFail
+:CleanFiles
+if exist "%IT_ELEV_RUN%" del /f /q "%IT_ELEV_RUN%" >nul 2>&1
+if exist "%IT_ELEV_OUT%" del /f /q "%IT_ELEV_OUT%" >nul 2>&1
+if exist "%RES%" del /f /q "%RES%" >nul 2>&1
 exit /b 0
 
 rem One minute from now, formatted HH:MM for "at". %TIME% is localised but
@@ -500,7 +575,17 @@ if not defined IT_ADV_CWD set "IT_ADV_CWD=%CD%"
 if not defined IT_ADV_CWD set "IT_ADV_CWD=%SystemRoot%"
 if not exist "%IT_ADV_CWD%" set "IT_ADV_CWD=%SystemRoot%"
 call :PathArg
-call :ProbeEnv
+call :EnvLite
+exit /b 0
+
+rem Capability facts without starting PowerShell, which is all the SYSTEM
+rem route needs: it must work on a machine where PowerShell never answers.
+rem The administrator route asks for the full probe separately.
+:EnvLite
+if not defined IT_ENV_SYS (
+    call "%~dp0env.bat" :Init
+    call "%~dp0env.bat" :Pick
+)
 exit /b 0
 
 rem A directory that ends in a backslash would escape the closing quote of a

@@ -3,8 +3,9 @@ rem ================================================================
 rem  modules\admin.bat - advanced section
 rem  Module contract: see the header of modules\system.bat.
 rem
-rem  What lives here: the entrances to a console running under a higher
-rem  identity, plus the page that shows what this machine can actually do.
+rem  What lives here: the entrances to a higher identity - a console for the
+rem  administrator, one command for SYSTEM and for TrustedInstaller - plus
+rem  the page that shows what this machine can actually do.
 rem  The section deliberately holds no elevation logic of its own - every
 rem  entrance is one call into lib\elevate.bat, which consults lib\env.bat
 rem  and picks the method. Changing a method therefore never touches the
@@ -65,10 +66,22 @@ rem ================================================================ 2-3
 :ACT_2
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_2N%"
 echo.
+echo   %C_DESC%%L_AD_2D%%C_RST%
+if not defined IT_ADV_CWD set "IT_ADV_CWD=%CD%"
+echo.
+echo   %C_NAME%%L_AD_CMD_DIR%%C_RST% %IT_ADV_CWD%
+echo   %C_DESC%%L_AD_CMD_TIP%%C_RST%
+echo.
+set "IT_L_CMD="
+set /p "IT_L_CMD=  > "
+if not defined IT_L_CMD set "IT_L_CMD=whoami /user"
+set "IT_ELEV_CMD=%IT_L_CMD%"
+echo.
 call "%IT_LIB%\elevate.bat" :RunAsSystem
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
-echo   %C_OK%%L_AD_OPEN%%C_RST%
+echo.
+echo   %C_OK%%L_AD_DONE%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
@@ -107,7 +120,6 @@ if "%IT_ENV_ADM%"=="ps" echo     %L_AD_M_PS%
 if not "%IT_ENV_ADM%"=="ps" echo     %L_AD_M_VBS%
 echo.
 echo   %C_DESC%%L_AD_E_SYS%%C_RST%
-if "%IT_ENV_SYS%"=="ps" echo     %L_AD_M_TASK%
 if "%IT_ENV_SYS%"=="schtasks" echo     %L_AD_M_SCH%
 if "%IT_ENV_SYS%"=="at" echo     %L_AD_M_AT%
 if "%IT_ENV_SYS%"=="none" echo     %L_AD_M_NONE%

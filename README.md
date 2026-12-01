@@ -2,7 +2,7 @@
 
 一个基于 Windows 批处理（BAT）的轻量级命令行工具箱，面向**中小学信息技术课与机房日常维护**。纯脚本实现，无需安装，双击即可运行；采用模块化架构，新增功能只需新增一个模块文件并在注册表登记。
 
-当前版本：v0.9.0（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
+当前版本：v0.9.1（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
 
 ## 兼容性
 
@@ -44,7 +44,7 @@
 | 文件工具 | 当前目录列表、目录体积统计、批量重命名、**显示文件扩展名**、**显示隐藏的文件**（后两项只负责打开：不管当前是什么设置，按下就改成"显示"，改的是 HKCU 下 Explorer\Advanced 的 `HideFileExt` / `Hidden`，改完可一键重启资源管理器生效） |
 | 电源管理 | 关机、重启、睡眠、休眠、重启到 BIOS、注销、锁定屏幕、查看电源能力 |
 | 快捷操作 | **资源管理器、任务管理器、命令提示符、控制面板、记事本、画图、计算器**各自一个按键；**运行指定程序**手输路径即可启动；**一键蓝屏**立即触发真实的系统崩溃（有确认与 3 秒缓冲） |
-| 高级功能 | **管理员 / SYSTEM / TrustedInstaller** 三种提权命令提示符，外加一页提权环境自检；每种身份走哪条路（PowerShell / VBScript / 计划任务 / at）由 `lib\env.bat` 在运行时判定 |
+| 高级功能 | **管理员 / SYSTEM / TrustedInstaller** 三种高权限入口（管理员是命令提示符，SYSTEM 与 TI 是执行命令），外加一页提权环境自检；每种身份走哪条路（PowerShell / VBScript / schtasks / at）由 `lib\env.bat` 在运行时判定 |
 | 设置与关于 | 版本与权限状态、当前操作方式、运行环境自检 |
 | 语言 | 简体中文 / 繁體中文 / English，切换后立即生效并记住选择 |
 | 帮助 | 操作方式、权限说明、电源安全、切换语言、编码说明、常见问题 |
@@ -118,9 +118,9 @@ ITToolBox/
 │  ├─ menu.bat            菜单引擎：渲染 → 读键 → 更新选中 → 回传结果
 │  ├─ registry.bat        板块注册表：主菜单的唯一数据源
 │  ├─ env.bat             环境探测：本机能用哪种提权方式
-│  ├─ elevate.bat         提权器：全项目唯一的权限入口
-│  ├─ elevate.ps1         提权内核（首选）：UAC 申请、任务注册、令牌复制、会话迁移
-│  ├─ elevate.vbs         提权内核（退路）：UAC 申请、命令执行、退出码回传
+│  ├─ elevate.bat         提权器：全项目唯一的权限入口，三道身份各走一条方法链
+│  ├─ elevate.ps1         提权内核（原生 API 部分）：UAC 申请、TrustedInstaller 令牌复制与会话迁移
+│  ├─ elevate.vbs         提权内核（通用部分）：UAC 申请、命令执行、退出码回传、为 SYSTEM 任务生成包装批处理
 │  ├─ info.bat            系统与硬件信息采集（注册表 + systeminfo）
 │  ├─ lab.bat             机房维护助手：进程扫描 / 进程列表
 │  └─ power.bat           电源助手：解析 powercfg 能力 / 执行睡眠与休眠
@@ -131,7 +131,7 @@ ITToolBox/
 │  ├─ files.bat           文件工具
 │  ├─ power.bat           电源管理
 │  ├─ quick.bat           快捷操作（一键打开常用工具 / 输入路径启动 / 蓝屏）
-│  ├─ admin.bat           高级功能（管理员 / SYSTEM / 提权环境自检）
+│  ├─ admin.bat           高级功能（管理员 / SYSTEM 执行 / TI / 提权环境自检）
 │  ├─ settings.bat        设置与关于
 │  ├─ language.bat        语言选择
 │  └─ help.bat            帮助（纯展示页）
@@ -195,7 +195,7 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 | `call "%IT_LIB%\elevate.bat" :Relabel` | 只刷新随语言变化的标签，不做任何探测，供主菜单每次重画时调用 |
 | `call "%IT_LIB%\elevate.bat" :RunElevated` | 确保 `IT_ELEV_CMD` 这条命令以管理员权限执行完毕；已是管理员则原地执行 |
 | `call "%IT_LIB%\elevate.bat" :RunAsAdmin` | 打开管理员命令提示符。0 成功 / 1 失败或用户取消 / 2 本机不可用 |
-| `call "%IT_LIB%\elevate.bat" :RunAsSystem` | 打开 SYSTEM 命令提示符，返回码同上 |
+| `call "%IT_LIB%\elevate.bat" :RunAsSystem` | 让 `IT_ELEV_CMD` 这条命令以 SYSTEM 身份执行，输出与退出码回到当前窗口；没给命令时执行 `whoami /user` 自证身份。返回码同上 |
 | `call "%IT_LIB%\elevate.bat" :RunAsTI` | 打开 TrustedInstaller 命令提示符，返回码同上 |
 
 业务模块写需要管理员的动作时，只需三步：
@@ -216,8 +216,8 @@ if errorlevel 1 goto :失败处理
 
 | 引擎 | 什么时候用 | 说明 |
 | --- | --- | --- |
-| `lib\elevate.ps1` | 有 PowerShell，且不在受限语言模式 | 一个 `Start-Process -Verb RunAs` 完成提权，`-Wait` 之后还能直接读回真实退出码 |
-| `lib\elevate.vbs` | 其余情况：XP、缺 .NET、被组策略锁、CLM | WSH 从 Windows 98 起就是系统自带组件，XP 到 11 全覆盖 |
+| `lib\elevate.ps1` | 管理员提权的首选（有 PowerShell 且不在受限语言模式）；TrustedInstaller 的唯一路径 | 一个 `Start-Process -Verb RunAs` 完成提权，`-Wait` 之后还能直接读回真实退出码；TI 那一步靠它复制进程令牌。**SYSTEM 不经过它** |
+| `lib\elevate.vbs` | 管理员提权的退路（XP、缺 .NET、被组策略锁、CLM）；为 SYSTEM 任务生成包装批处理 | WSH 从 Windows 98 起就是系统自带组件，XP 到 11 全覆盖；用 `FileSystemObject` 原样写命令，不做任何字符转义 |
 
 两个引擎写**同一组临时文件**（`itb_elev_run.bat`、`elev_out.txt`、`elev_out.txt.done`），所以调用方不需要知道这次是哪个引擎答的：
 
@@ -227,26 +227,25 @@ if errorlevel 1 goto :失败处理
 
 命令输出经公共目录 `C:\Users\Public\ITToolBox\elev_out.txt` 回传——若用户用另一个管理员账户完成提权，`%TEMP%` 会指向那个账户的目录，原窗口读不到。
 
-### 三种身份的命令提示符
+### 三种身份，三条不同的路
 
 `modules\admin.bat` 只负责画菜单，每个入口就是一次 `call`；用什么方式提权由 `lib\env.bat` 在运行时判定，界面里不写死任何一条路径。
 
-没有一个入口只有一条路，每个都按顺序试，前一条不通才走后面：
-
-| 目标 | 方法 1 | 方法 2 | 方法 3 |
+| 目标 | 方法 1 | 方法 2 | 依赖 |
 | --- | --- | --- | --- |
-| 管理员 | PowerShell `Start-Process -Verb RunAs` | `elevate.vbs` 的 `ShellExecute "runas"` | — |
-| SYSTEM | `New-ScheduledTaskPrincipal -LogonType ServiceAccount` + `Register-ScheduledTask` | `schtasks /ru SYSTEM`（Win7 及更早，没有 ScheduledTasks 模块） | `at /interactive`（仅 XP） |
-| TrustedInstaller | 先按上面拿到 SYSTEM，再由 PowerShell 复制它的进程令牌 | 同左，宿主可用 `schtasks` | **到此为止**，令牌复制无法用批处理表达 |
+| 管理员 | PowerShell `Start-Process -Verb RunAs` | `elevate.vbs` 的 `ShellExecute "runas"` | PowerShell 或 WSH 任一 |
+| SYSTEM | `schtasks /ru SYSTEM` 建一次性任务 | `at /interactive`（仅 XP） | 任务计划服务，**不需要 PowerShell** |
+| TrustedInstaller | 先按上面拿到 SYSTEM，再由 PowerShell 复制它的进程令牌 | — | 任务计划 + PowerShell |
 
-四个关键设计：
+五个关键设计：
 
-- **SYSTEM 的计划任务跑在会话 0，用户看不见。** 所以任务里执行的是 `elevate.ps1 -Target System`，它复制令牌、用 `SeTcbPrivilege` 把会话号改成当前登录会话、以 `winsta0\default` 为桌面再创建进程——窗口才会出现在用户眼前。缺少 PowerShell 时这条路走不通，入口直接标记不可用，而不是弹一个谁也看不见的黑窗。
-- **注册任务用 cmdlet，不用 `schtasks`。** 任务服务把动作存成一整条命令行，其中每个引号都是「任务跑了但什么也没发生」的常见原因；`New-ScheduledTaskAction` 把程序和参数分开接收、自己负责加引号。`elevate.ps1` 建任务后轮询 SYSTEM 侧写回的退出码，拿到结论才 `Unregister-ScheduledTask`，删除前还会等任务实例结束，避免把刚建出来的窗口一起带走。
-- **TrustedInstaller 不是独立账户。** `NT SERVICE\TrustedInstaller` 的 SID 由服务名派生，新建服务冒名无效；`OpenProcess` 打开真实的 `TrustedInstaller.exe` 再复制令牌是唯一纯软件路径。该服务默认停止，脚本会先 `sc start` 把它拉起来，用完 `sc stop` 即可还原，**不修改任何服务配置**（因此不会出现"改完 ImagePath 忘记还原、Windows Update 永久损坏"的故障）。
-- **入口不隐藏、只解释。** 机器不支持时菜单项照常显示，点进去说明原因（缺 PowerShell / 没有该服务 / 被组策略限制），避免让人误以为工具箱坏了。
+- **SYSTEM 不再弹窗口，而是执行命令。** 从 Vista 起计划任务运行在会话 0——一个没有桌面的会话，在那里启动的窗口用户永远看不到。要把窗口搬到当前会话，得用 `CreateProcessAsUser`、改写令牌会话号、再指定 `winsta0\default` 桌面，全是原生 API，绕不开 PowerShell。所以这条路改成"以 SYSTEM 执行一条命令，把输出和退出码带回来"：模块真正需要的正是这个，而这个做法没有依赖。
+- **SYSTEM 全程不启动 PowerShell。** 建任务、启动、回收结果全在批处理里，`schtasks.exe` 从 XP 起就是系统组件。为此 `lib\elevate.bat` 用 `:EnvLite` 做轻量判定（只看文件在不在），高级功能页要显示完整能力时才另做一次完整探测。
+- **任务动作是一个包装批处理，不是一整条 `/tr` 命令行。** 任务服务把动作存成一整条命令行，里面每个引号都可能变成"任务跑了但什么也没发生"。包装批处理由 `elevate.vbs` 用 `FileSystemObject` 写出来，命令按原样落盘——`&`、`>`、引号都不用转义；WSH 不可用时退回 `echo` 逐行写，简单命令照样能跑。
+- **TrustedInstaller 不是独立账户。** `NT SERVICE\TrustedInstaller` 的 SID 由服务名派生，新建服务冒名无效；`OpenProcess` 打开真实的 `TrustedInstaller.exe` 再复制令牌是唯一纯软件路径。该服务默认停止，脚本会先 `sc start` 把它拉起来，用完 `sc stop` 即可还原，**不修改任何服务配置**（因此不会出现"改完 ImagePath 忘记还原、Windows Update 永久损坏"的故障）。这一步无法用批处理表达，所以 TI 入口依赖 PowerShell，没有第二条路。
+- **入口不隐藏、只解释。** 机器不支持时菜单项照常显示，点进去说明原因（任务计划被禁用 / 没有该服务 / PowerShell 被限制），避免让人误以为工具箱坏了。
 
-XP 上没有任何 UAC，管理员组本身就是最高权限，SYSTEM 只用于极少数场景，`at` 计划最多延迟一分钟才会弹窗。
+XP 上没有任何 UAC，管理员组本身就是最高权限。它也没有会话 0 隔离，`at /interactive` 建的任务真跑在用户桌面上，所以 XP 是唯一能"看见" SYSTEM 窗口的系统；代价是按分钟边界触发，最长要等一分钟。
 
 ### 输入层的三套引擎
 
@@ -379,9 +378,9 @@ ITToolBox.bat < nul
 - `IT_QUICK_DRYRUN=1`：快捷操作里所有启动动作只回显命令行，不真的打开程序；「一键蓝屏」也只回显将执行的命令
 - `IT_QUICK_CONFIRM=Y`：代答蓝屏的确认问题，供无头回归使用
 - `IT_QUICK_PATH=路径`：代填「运行指定程序」的路径输入框
-- `IT_ELEV_DRYRUN=1`：高级功能里三个命令提示符入口只打印"会用哪种方式、工作目录在哪"，不弹 UAC、不建任务
-- `IT_ELEV_TASK_DRYRUN=1`：注册计划任务那一步只打印将要提交的任务动作（程序 + 参数），不真的注册
-- `IT_ENV_FORCE_ADM=ps|vbs`、`IT_ENV_FORCE_SYS=ps|schtasks|at|none`、`IT_ENV_FORCE_TI=ps|none`：强制环境探测的结论，用来在一台"什么都有"的机器上复核"不可用"页面
+- `IT_ELEV_DRYRUN=1`：高级功能里三个高权限入口只打印"会用哪种方式、工作目录在哪、要执行什么"，不弹 UAC、不建任务
+- `IT_ELEV_TASK_DRYRUN=1`：建任务那一步只打印任务动作与 `schtasks` 命令行，不真的注册
+- `IT_ENV_FORCE_ADM=ps|vbs`、`IT_ENV_FORCE_SYS=schtasks|at|none`、`IT_ENV_FORCE_TI=ps|none`：强制环境探测的结论，用来在一台"什么都有"的机器上复核"不可用"页面
 - `set _T=HH:MM:SS` 后 `call lib\elevate.bat :AtTime`：单独校验 `at` 的一分钟进位（`23:59` → `00:00`、`08:08` → `08:09`）
 - `tools\fakereg\`：`reg.exe` 的替身。把该目录放到 `PATH` 最前面，两个开关页就能在完全不碰真实注册表的情况下跑通读写。状态存在同目录的 `state.txt`（`HideFileExt 0x1` / `Hidden 0x2` 这种格式），该文件由 `reg.cmd` 在缺失时自动按默认值生成，并且不进仓库，所以测试跑完不会把工作区弄脏
 
@@ -407,10 +406,10 @@ tools\run_test.bat
 - 「显示隐藏的文件」不动 `ShowSuperHidden`：如果系统仍勾着「隐藏受保护的操作系统文件」，那些文件依旧不显示，这与资源管理器自己的行为一致。
 - 系统信息与硬件配置已合并为「基本概况」；原来的「开发辅助」（代码页查看、命令速查）已删除。
 - 二级菜单暂未分页，单层菜单超过 9 个数字项时会失去数字直选（方向键与字母键仍可用）。主菜单当前 11 项，靠"板块用数字 1-8、工具用字母 L/H/Q"绕开了这个限制；快捷操作同样是 9 个数字项 + `B` 返回。
-- **SYSTEM 与 TrustedInstaller 命令提示符都依赖 PowerShell。** Vista 及以上用计划任务拿到 SYSTEM，再由 PowerShell 把窗口搬回当前登录会话；没有 PowerShell（XP、被组策略限制、被安全软件拦截）时这两个入口直接标记为不可用，不会退化成"看不见的会话 0 窗口"。
-- **注册 SYSTEM 计划任务本身需要管理员权限**，所以非管理员点击时会先弹一次 UAC，再由提升后的窗口去建任务。组策略禁用任务计划或安全软件拦截时，页面提示创建失败。
-- **TrustedInstaller 那条没有退路。** 它必须先有 SYSTEM，再复制 `TrustedInstaller.exe` 的进程令牌，纯批处理无法表达。脚本会临时 `sc start` 该服务、用完 `sc stop`，**不改任何服务配置**；但仍可能在杀软的行为拦截里留下告警。
-- XP 的 SYSTEM 走 `at /interactive`，按分钟边界触发，最长要等一分钟才弹窗；这是 XP 上唯一能拿到"桌面可见的 SYSTEM 窗口"的纯脚本办法。
+- **SYSTEM 提权不再打开窗口，而是执行命令。** Vista 及以后的计划任务跑在会话 0，那里启动的窗口用户看不见，把窗口搬回当前登录会话属于原生 API 的活，会重新把 PowerShell 拖成硬依赖。所以这个入口改成"以 SYSTEM 执行一条命令，输出和退出码回到本窗口"，全程只用 `schtasks.exe`，没有任何 PowerShell 依赖；需要窗口时请改用管理员或 TrustedInstaller 入口。
+- **注册 SYSTEM 任务本身需要管理员权限**，所以非管理员点击时会先弹一次 UAC，再由提升后的窗口去建任务。组策略禁用任务计划或安全软件拦截时，页面提示创建失败。
+- **TrustedInstaller 那条没有退路。** 它必须先有 SYSTEM，再复制 `TrustedInstaller.exe` 的进程令牌，纯批处理无法表达，没有 PowerShell（或处于受限语言模式）时入口标记为不可用。脚本会临时 `sc start` 该服务、用完 `sc stop`，**不改任何服务配置**；但仍可能在杀软的行为拦截里留下告警。
+- XP 的 SYSTEM 走 `at /interactive`，任务真跑在用户桌面上，按分钟边界触发，最长要等一分钟；这是 XP 上唯一能"看见" SYSTEM 进程的纯脚本办法。
 - 繁体中文包是简体包的逐条改写，个别术语选用台湾惯用译法（如"選單""資訊科技"），尚未做完整的在地化校对。
 - 中文界面在极少数被精简过的系统上可能显示成方块：这类系统把 GBK 的字体文件也裁掉了，需要在窗口属性里换成新宋体（系统字体缺失属于系统问题，程序无法绕过）。
 - 重启到 BIOS 依赖主板实现 UEFI 的 `OsIndications` 变量。少数主板即使以 UEFI 启动也未实现该接口，执行后只会普通重启，不会报错——这属于固件行为，程序无法预先判断。

@@ -10,6 +10,9 @@
 '    IT_ADMIN      1 = already elevated, 0 = standard user
 '    IT_ROOT       working directory (toolbox root)
 '    IT_ELEV_WINDOW 1 = open an elevated console instead of running a command
+'    IT_ELEV_MODE  build = write the temporary batch and stop, do not run it
+'    IT_ELEV_BAT   file to write in build mode
+'    IT_ELEV_DONE  done marker to write in build mode
 '
 '  Exit code:
 '    the command's own exit code / 1223 = UAC cancelled / 9009 = internal error
@@ -27,6 +30,10 @@
 '       file and this script polls for it.
 '    4) No PowerShell: systems older than Vista usually lack it, while
 '       WSH has shipped since Windows 98 and covers XP through 11.
+'    5) Build mode writes the same temporary batch for somebody else to
+'       run: the SYSTEM route registers a scheduled task whose action is
+'       that file. Writing it here and not in batch keeps the command
+'       byte for byte - echo would treat & | < > as syntax.
 '
 '  Encoding: this file is deliberately pure ASCII. WSH reads .vbs as
 '  ANSI, so keeping it ASCII means the code page never matters.
@@ -36,7 +43,7 @@ Option Explicit
 
 Dim fso, sh, env
 Dim cmdText, outFile, doneFile, batFile, cwd, isAdmin, code
-Dim winMode, shellApp
+Dim winMode, shellApp, buildBat, buildDone, q
 
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh = CreateObject("WScript.Shell")
@@ -57,6 +64,19 @@ If cwd = "" Then
     cwd = sh.CurrentDirectory
 ElseIf Not fso.FolderExists(cwd) Then
     cwd = sh.CurrentDirectory
+End If
+
+' ---------------- build mode ----------------
+' Hand the temporary batch to somebody else: lib\elevate.bat uses this when
+' the command has to run as SYSTEM, where the scheduler owns the process and
+' only a file path can be handed to it. The text is written as it came in.
+If Trim(env("IT_ELEV_MODE")) = "build" Then
+    buildBat = Trim(env("IT_ELEV_BAT"))
+    buildDone = Trim(env("IT_ELEV_DONE"))
+    If buildBat = "" Then WScript.Quit 9009
+    If buildDone = "" Then buildDone = outFile & ".done"
+    BuildBat buildBat, outFile, buildDone, cmdText, cwd
+    WScript.Quit 0
 End If
 
 ' ---------------- window mode ----------------
@@ -104,17 +124,8 @@ If Trim(env("IT_ELEV_DRYRUN")) = "1" Then
 End If
 
 ' ---------------- build the temporary batch file ----------------
-Dim ts, q
 q = Chr(34)
-Set ts = fso.CreateTextFile(batFile, True, False)
-ts.WriteLine "@echo off"
-ts.WriteLine "chcp 936 >nul 2>&1"
-ts.WriteLine "call :__RUN 1>" & q & outFile & q & " 2>&1"
-ts.WriteLine ">" & q & doneFile & q & " echo %errorlevel%"
-ts.WriteLine "exit /b 0"
-ts.WriteLine ":__RUN"
-ts.WriteLine cmdText
-ts.Close
+BuildBat batFile, outFile, doneFile, cmdText, cwd
 
 ' ---------------- execute ----------------
 If isAdmin = "1" Then
@@ -174,3 +185,35 @@ Function WaitDone(path)
         WScript.Sleep 200
     Next
 End Function
+
+' ------------------------------------------------------------ build batch
+' Write the batch that actually runs the command:
+'
+'   @echo off
+'   chcp 936
+'   cd /d "<start folder>"          (only when one is given)
+'   call :__RUN 1>"<out>" 2>&1
+'   >"<done>" echo %errorlevel%
+'   :__RUN
+'   <the command, verbatim>
+'
+' Redirection is attached to the call and not to the command, so several
+' commands joined with & still share one output file and parentheses inside
+' the command cannot break the redirection. The command line is written as
+' received: no echo, no escaping, nothing to get wrong.
+Sub BuildBat(batPath, outPath, donePath, text, cdPath)
+    Dim ts, qq
+    qq = Chr(34)
+    Set ts = fso.CreateTextFile(batPath, True, False)
+    ts.WriteLine "@echo off"
+    ts.WriteLine "chcp 936 >nul 2>&1"
+    If cdPath <> "" Then
+        If fso.FolderExists(cdPath) Then ts.WriteLine "cd /d " & qq & cdPath & qq
+    End If
+    ts.WriteLine "call :__RUN 1>" & qq & outPath & qq & " 2>&1"
+    ts.WriteLine ">" & qq & donePath & qq & " echo %errorlevel%"
+    ts.WriteLine "exit /b 0"
+    ts.WriteLine ":__RUN"
+    ts.WriteLine text
+    ts.Close
+End Sub
