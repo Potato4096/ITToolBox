@@ -73,13 +73,40 @@ try {
 }
 
 $action = New-ScheduledTaskAction -Execute $run
-$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
 
-Register-ScheduledTask -TaskName $task -Action $action -Principal $principal `
-    -Settings $settings -Force | Out-Null
+# LogonType is the one thing here that schtasks cannot express, and it is
+# exactly what decides whether a console started by the command can ever be
+# seen:
+#
+#   Interactive     the task runs with an interactive token in the logged-on
+#                   session, so anything the command opens lands on the
+#                   desktop the user is looking at. Needs someone logged on.
+#   ServiceAccount  the task runs in session 0, where there is no desktop;
+#                   output still comes back through the files, a window does
+#                   not. This is the only mode schtasks can produce, and the
+#                   reason method 2 exists as the older, quieter route.
+#
+# Interactive is tried first because it is the richer of the two. A machine
+# that refuses it - nobody logged on, a policy against interactive system
+# tasks - falls back to ServiceAccount, which still runs the command and
+# still returns its output.
+$registered = $false
+foreach ($logon in @('Interactive', 'ServiceAccount')) {
+    try {
+        $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType $logon -RunLevel Highest
+        Register-ScheduledTask -TaskName $task -Action $action -Principal $principal `
+            -Settings $settings -Force | Out-Null
+        $registered = $true
+        break
+    } catch {
+    }
+}
+
+if (-not $registered) { exit 1 }
+
 Start-ScheduledTask -TaskName $task
 
 exit 0

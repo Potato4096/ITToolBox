@@ -3,9 +3,8 @@ rem ================================================================
 rem  env.bat - environment probe (facts only, no policy)
 rem  Job: answer WHAT this machine has, and nothing more. Which method to
 rem       use for an elevation target used to be decided here as well; that
-rem       decision belonged to the elevation layer, so it left together
-rem       with the old engines. lib\elevate.bat is being rebuilt and will
-rem       make its own choice from these facts.
+rem       decision belongs to the elevation layer, which reads these facts
+rem       and makes its own choice.
 rem
 rem  Interface:
 rem    call env.bat :Init    cheap facts only, no child process

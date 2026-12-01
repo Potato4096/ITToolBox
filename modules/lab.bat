@@ -7,9 +7,10 @@ rem  Every write action follows the same flow:
 rem    list what will change -> ask again -> elevate and run -> verify
 rem
 rem  Elevation: this module never checks privileges itself. Any action that
-rem  needs admin calls lib\elevate.bat :Run, which decides between running in
-rem  place and requesting a UAC prompt. So browsing processes or reading the
-rem  firewall state works as a normal user; only the real change asks once.
+rem  needs admin calls lib\elevate.bat :RunElevated, which runs the command in
+rem  place when already elevated and asks for one UAC prompt otherwise. So
+rem  browsing processes or reading the firewall state works as a normal user;
+rem  only the real change asks once, and the result comes back here.
 rem
 rem  Two firewall command models:
 rem    Vista and later - netsh advfirewall, rules are addressable by name, so

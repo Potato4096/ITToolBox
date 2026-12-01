@@ -13,7 +13,7 @@ rem
 rem  Privileges: shutdown / restart / log off / lock / sleep need no admin
 rem  and always run in place, so a lesson never stalls on a UAC prompt. Only
 rem  "restart into firmware settings" and "enable hibernation" need admin,
-rem  and only those two call lib\elevate.bat :Run.
+rem  and only those two call lib\elevate.bat :RunElevated.
 rem
 rem  Version differences (see the header of lib\power.bat):
 rem    XP / 2003     shutdown knows only -s -r -l, no /h and no /a
