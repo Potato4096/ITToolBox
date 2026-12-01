@@ -425,6 +425,11 @@ L_AD_NOSYS=±¾™CµÄ¹¤×÷ÅÅ³ÌÆ÷Ÿo·¨Ê¹ÓÃ£¨È±ÉÙ schtasks »ò±»Èº½MÔ­„tÍ£ÓÃ£©£¬´ËÈë¿ÚŸo·
 L_AD_CMD_DIR=¹¤×÷Ä¿ä›
 L_AD_CMD_TIP=Ý”ÈëÒªˆÌÐÐµÄÃüÁî£¬Ö±½Ó°´ Enter = whoami /user£¨´_ÕJÄ¿Ç°Éí·Ö£©
 L_AD_DONE=ÒÑˆÌÐÐÍê³É
+L_AD_SYS_RUN=ÕýÔÚÒÔ SYSTEM Éí·ÖˆÌÐÐ£¬ÕˆÉÔºò¡­
+L_AD_SYS_NONE=£¨ÃüÁî›]ÓÐÝ”³ö£©
+L_AD_SYS_SLOW=ÃüÁîÒ»·ÖçŠƒÈ›]ÓÐ½YÊø£¬¹¤×÷ÈÔÔÚ±³¾°ÏÂˆÌÐÐ£»Ö®áá¿ÉÔÚ¹¤×÷ÅÅ³ÌÆ÷ÖÐ¿´µ½½Y¹û
+L_AD_RC=½YÊø´a
+L_AD_NEEDADMIN=ÐèÒªÏÈÒÔ¹ÜÀí†TÉí·ÖˆÌÐÐ¹¤¾ßÏä£¬²ÅÄÜ½¨Á¢ SYSTEM ¹¤×÷
 L_AD_E_OS=Ïµ½y°æ±¾
 L_AD_E_ME=Ä¿Ç°™àÏÞ
 L_AD_E_PS=PowerShell

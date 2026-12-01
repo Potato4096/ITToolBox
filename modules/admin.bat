@@ -73,11 +73,14 @@ set /p "IT_L_CMD=  > "
 if not defined IT_L_CMD set "IT_L_CMD=whoami /user"
 set "IT_ELEV_CMD=%IT_L_CMD%"
 echo.
+echo   %C_DESC%%L_AD_SYS_RUN%%C_RST%
 call "%IT_LIB%\elevate.bat" :RunAsSystem
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo.
-echo   %C_OK%%L_AD_DONE%%C_RST%
+rem No exit code means the task outlived the wait and the elevation layer
+rem has already said so; printing "finished" here would contradict it.
+if defined IT_SYS_CODE echo   %C_OK%%L_AD_DONE%%C_RST%   %L_AD_RC% %IT_SYS_CODE%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 

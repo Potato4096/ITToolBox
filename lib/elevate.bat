@@ -19,7 +19,7 @@ rem
 rem  State of the rebuild:
 rem    :RunAsAdmin    done   - walks the chain below
 rem    :RunElevated   to do  - returns 1, the body is the same chain
-rem    :RunAsSystem   to do  - returns 1, needs a task, not a console
+rem    :RunAsSystem   done   - borrows the Task Scheduler, see below
 rem
 rem  No entry trusts a single method. :RunAsAdmin walks:
 rem
@@ -36,6 +36,10 @@ rem          second route would show a prompt they just dismissed
 rem  Everything else - 9009 no shell, 1 refused, policy, antivirus -
 rem  falls through to the next method.
 rem
+rem  :RunAsSystem keeps its own two-method chain further down, because
+rem  neither engine above can reach SYSTEM: runas stops at administrator,
+rem  and the Task Scheduler is the only batch-reachable bridge to SYSTEM.
+rem
 rem  The engines are separate files on purpose: batch cannot call the
 rem  runas verb, and cannot read the Win32 code behind a failure, so the
 rem  part that needs an interpreter lives in an interpreter.
@@ -47,7 +51,7 @@ if /i "%~1"==":CheckAdmin"  goto :CheckAdmin
 if /i "%~1"==":Relabel"     goto :Relabel
 if /i "%~1"==":RunElevated" goto :NotBuilt
 if /i "%~1"==":RunAsAdmin"  goto :RunAsAdmin
-if /i "%~1"==":RunAsSystem" goto :NotBuilt
+if /i "%~1"==":RunAsSystem" goto :RunAsSystem
 exit /b 0
 
 rem ------------------------------------------------------------ permission
@@ -153,6 +157,102 @@ echo.
 echo   %C_ERR%%L_EL_TODO%%C_RST%
 exit /b 1
 
+rem ------------------------------------------------------------ SYSTEM
+rem There is no console to hand over. A task created for SYSTEM runs in
+rem session 0, which has no desktop: a window started from there exists
+rem and is never seen. What the caller gets instead is the command's
+rem output and its exit code, read back from files the runner leaves.
+rem
+rem The two methods differ only in who creates the task:
+rem   method 1  elevate-system.ps1  New-ScheduledTask* (Windows 8+)
+rem   method 2  elevate-system.vbs  schtasks.exe (Windows XP+)
+rem Both write the same runner .cmd, so the wait below is shared and
+rem only the start is retried - the command itself never runs twice.
+:RunAsSystem
+call :Need
+call :SysPrep
+if "%IT_ELEV_DRYRUN%"=="1" goto :SysDry
+
+rem Creating a task that runs as SYSTEM is itself an administrative act.
+if not "%IT_ADMIN%"=="1" goto :SysNoAdmin
+
+rem No schtasks, no task scheduler to borrow: this machine cannot do it.
+if not exist "%SystemRoot%\System32\schtasks.exe" exit /b 2
+
+rem Start clean: a half-finished earlier attempt would otherwise be read
+rem as this run's result.
+call :SysClean
+
+rem ---- method 1: PowerShell, the documented cmdlets
+"%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0elevate-system.ps1" >nul 2>&1
+if not errorlevel 1 goto :SysWait
+
+rem ---- method 2: WSH drives schtasks, nothing above Vista required
+del /f /q "%IT_SYS_RC%" >nul 2>&1
+cscript //nologo //B "%~dp0elevate-system.vbs" >nul 2>&1
+if errorlevel 1 goto :SysFail
+
+rem -------------------------------------------------- waiting for SYSTEM
+rem The runner writes its exit code last, so the file appearing is the
+rem signal that the command finished. A minute is generous enough for
+rem the commands this entry is for; going past it does not cancel the
+rem task, because the work is still real and the caller only wanted it
+rem started.
+:SysWait
+set /a IT_SYS_N=0
+:SysWaitLoop
+if exist "%IT_SYS_RC%" goto :SysRead
+set /a IT_SYS_N+=1
+if %IT_SYS_N% GEQ 60 goto :SysSlow
+ping -n 2 127.0.0.1 >nul 2>&1
+goto :SysWaitLoop
+
+:SysRead
+set "IT_SYS_CODE="
+if not exist "%IT_SYS_RC%" goto :SysSlow
+set /p IT_SYS_CODE=<"%IT_SYS_RC%"
+if not exist "%IT_SYS_OUT%" goto :SysEnd
+set "IT_SYS_SIZE="
+for %%A in ("%IT_SYS_OUT%") do set "IT_SYS_SIZE=%%~zA"
+set "IT_SYS_SIZE=%IT_SYS_SIZE: =%"
+if "%IT_SYS_SIZE%"=="0" goto :SysEmpty
+type "%IT_SYS_OUT%"
+goto :SysEnd
+:SysEmpty
+echo   %C_DESC%%L_AD_SYS_NONE%%C_RST%
+:SysEnd
+call :SysClean
+exit /b 0
+
+rem Still running. The task is deliberately left in place: deleting it
+rem would terminate the command the user asked for.
+:SysSlow
+set "IT_SYS_CODE="
+if not defined C_WARN set "C_WARN="
+if not defined C_RST  set "C_RST="
+echo.
+echo   %C_WARN%%L_AD_SYS_SLOW%%C_RST%
+exit /b 0
+
+:SysFail
+call :SysClean
+exit /b 1
+
+:SysNoAdmin
+if not defined C_ERR set "C_ERR="
+if not defined C_RST set "C_RST="
+echo.
+echo   %C_ERR%%L_AD_NEEDADMIN%%C_RST%
+exit /b 1
+
+:SysDry
+echo   [dry-run] system task
+echo   [dry-run] chain: ps1 ^> vbs+schtasks
+echo   [dry-run] task=%IT_SYS_TASK%
+echo   [dry-run] run=%IT_SYS_RUN%
+echo   [dry-run] cmd=%IT_SYS_CMD%
+exit /b 0
+
 rem ------------------------------------------------------------ helpers
 rem Everything a command entry needs before it can pick a method. Cheap on
 rem purpose: env.bat :Init only reads file existence, no child process.
@@ -177,4 +277,33 @@ setlocal EnableDelayedExpansion
 set "_P=!IT_ADV_CWDARG!"
 if "!_P:~-1!"=="\" if not "!_P:~3!"=="" set "_P=!_P:~0,-1!"
 endlocal & set "IT_ADV_CWDARG=%_P%"
+exit /b 0
+
+rem ------------------------------------------------------------ system bits
+rem The three files and the task name are decided here, once, so both
+rem engines read the same plan and the wait looks in the same place no
+rem matter which one ran.
+:SysPrep
+set "IT_SYS_CMD=%IT_ELEV_CMD%"
+if not defined IT_SYS_CMD set "IT_SYS_CMD=whoami /user"
+set "IT_SYS_TASK=ITToolBox_System"
+set "IT_SYS_DIR=%TEMP%"
+if not exist "%IT_SYS_DIR%\" set "IT_SYS_DIR=%SystemRoot%\Temp"
+if not exist "%IT_SYS_DIR%\" set "IT_SYS_DIR=%SystemRoot%"
+set "IT_SYS_RUN=%IT_SYS_DIR%\itb_sys_run.cmd"
+set "IT_SYS_OUT=%IT_SYS_DIR%\itb_sys_out.txt"
+set "IT_SYS_RC=%IT_SYS_DIR%\itb_sys_rc.txt"
+rem The caller may not have set up colours (called from an outside script).
+if not defined C_DESC set "C_DESC="
+if not defined C_OK   set "C_OK="
+if not defined C_ERR  set "C_ERR="
+if not defined C_WARN set "C_WARN="
+if not defined C_RST  set "C_RST="
+exit /b 0
+
+rem Deleting the task is also the cheapest way to be sure the next run
+rem starts from nothing.
+:SysClean
+schtasks /delete /tn "%IT_SYS_TASK%" /f >nul 2>&1
+del /f /q "%IT_SYS_RUN%" "%IT_SYS_OUT%" "%IT_SYS_RC%" >nul 2>&1
 exit /b 0
