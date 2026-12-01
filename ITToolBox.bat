@@ -49,7 +49,7 @@ if "%IT_ROOT:~-1%"=="\" set "IT_ROOT=%IT_ROOT:~0,-1%"
 set "IT_LIB=%IT_ROOT%\lib"
 set "IT_MOD=%IT_ROOT%\modules"
 set "IT_DATA=%IT_ROOT%\data"
-set "IT_VERSION=0.8.0"
+set "IT_VERSION=0.9.0"
 
 rem ---------------- OS version ----------------
 rem Must run before core.bat: colour support depends on the OS version.
@@ -72,12 +72,12 @@ if defined IT_KEYMODE_FORCE set "IT_KEYMODE=%IT_KEYMODE_FORCE%"
 rem ---------------- permission check (no prompts) ----------------
 rem Only the fact is probed here; the visible labels are refreshed in the
 rem menu loop, so they always match the language pack in force.
-call "%IT_LIB%\elevate.bat" :Check
+call "%IT_LIB%\elevate.bat" :CheckAdmin
 
 rem ---------------- main menu loop ----------------
 :MainMenu
 call "%IT_LIB%\registry.bat" :Load
-call "%IT_LIB%\elevate.bat" :Tag
+call "%IT_LIB%\elevate.bat" :Relabel
 set "IT_MENU_TITLE=%L_MENU_TITLE%"
 set "IT_MENU_HINT=%L_MENU_HINT%"
 set "IT_MENU_G2_TITLE=%L_MENU_G2%"

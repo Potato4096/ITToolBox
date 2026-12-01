@@ -440,6 +440,7 @@ L_AD_E_TIM=TrustedInstaller 提权方式
 L_AD_M_PS=PowerShell（首选）
 L_AD_M_VBS=VBScript（PowerShell 不可用时）
 L_AD_M_TASK=计划任务 + PowerShell
+L_AD_M_SCH=计划任务（schtasks，旧系统）
 L_AD_M_AT=at 计划（XP 专用）
 L_AD_M_TI=PowerShell（复制 TrustedInstaller 令牌）
 L_AD_M_NONE=无可用方式

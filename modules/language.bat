@@ -56,7 +56,7 @@ set "IT_MENU_1_NAME=%IT_LGN_1%"
 set "IT_MENU_2_NAME=%IT_LGN_2%"
 set "IT_MENU_3_NAME=%IT_LGN_3%"
 set "IT_MENU_4_NAME=%L_MAIN%"
-call "%IT_LIB%\elevate.bat" :Tag
+call "%IT_LIB%\elevate.bat" :Relabel
 
 call "%IT_LIB%\ui.bat" :Draw 0
 echo.

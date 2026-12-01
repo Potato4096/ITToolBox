@@ -173,7 +173,7 @@ if defined IT_QUICK_DRYRUN goto :ACT_9_Dry
 rem Three seconds of local pings: no dependency on timeout.exe (absent on
 rem XP) and Ctrl+C still interrupts it.
 ping -n 4 127.0.0.1 >nul 2>&1
-call "%IT_LIB%\elevate.bat" :Run
+call "%IT_LIB%\elevate.bat" :RunElevated
 if errorlevel 1 goto :ACT_9_Fail
 rem Reaching this line means the kernel did not bugcheck.
 goto :ACT_9_Fail

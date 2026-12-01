@@ -79,7 +79,7 @@ rem  computer and account
 rem ================================================================
 :Account
 if not defined L_NA set "L_NA=NA"
-if not defined IT_ADMIN call "%~dp0elevate.bat" :Check
+if not defined IT_ADMIN call "%~dp0elevate.bat" :CheckAdmin
 
 echo.
 echo   %C_NAME%%L_I_ACC_T%%C_RST%

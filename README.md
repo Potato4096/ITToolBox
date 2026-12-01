@@ -2,7 +2,7 @@
 
 一个基于 Windows 批处理（BAT）的轻量级命令行工具箱，面向**中小学信息技术课与机房日常维护**。纯脚本实现，无需安装，双击即可运行；采用模块化架构，新增功能只需新增一个模块文件并在注册表登记。
 
-当前版本：v0.8.0（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
+当前版本：v0.9.0（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
 
 ## 兼容性
 
@@ -119,8 +119,8 @@ ITToolBox/
 │  ├─ registry.bat        板块注册表：主菜单的唯一数据源
 │  ├─ env.bat             环境探测：本机能用哪种提权方式
 │  ├─ elevate.bat         提权器：全项目唯一的权限入口
-│  ├─ elevate.ps1         提权内核续：UAC 申请、令牌复制、会话迁移
-│  ├─ elevate.vbs         提权内核：UAC 申请、命令执行、退出码回传
+│  ├─ elevate.ps1         提权内核（首选）：UAC 申请、任务注册、令牌复制、会话迁移
+│  ├─ elevate.vbs         提权内核（退路）：UAC 申请、命令执行、退出码回传
 │  ├─ info.bat            系统与硬件信息采集（注册表 + systeminfo）
 │  ├─ lab.bat             机房维护助手：进程扫描 / 进程列表
 │  └─ power.bat           电源助手：解析 powercfg 能力 / 执行睡眠与休眠
@@ -187,21 +187,22 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 
 ### 提权器：权限的唯一入口
 
-权限判断不散落在各模块里，而是集中在 `lib\elevate.bat`，对外只有五个调用点：
+权限判断不散落在各模块里，而是集中在 `lib\elevate.bat`，对外只有六个调用点：
 
 | 调用 | 行为 |
 | --- | --- |
-| `call "%IT_LIB%\elevate.bat" :Check` | 只检测，零弹窗。已是管理员返回 0，否则返回 1，并设置 `IT_ADMIN` / `IT_ADMIN_TAG` 供界面显示 |
-| `call "%IT_LIB%\elevate.bat" :Run` | 确保 `IT_ELEV_CMD` 这条命令以管理员权限执行完毕；已是管理员则原地执行 |
-| `call "%IT_LIB%\elevate.bat" :AdminCmd` | 打开管理员命令提示符。0 成功 / 1 失败或用户取消 / 2 本机不可用 |
-| `call "%IT_LIB%\elevate.bat" :SystemCmd` | 打开 SYSTEM 命令提示符，返回码同上 |
-| `call "%IT_LIB%\elevate.bat" :TICmd` | 打开 TrustedInstaller 命令提示符，返回码同上 |
+| `call "%IT_LIB%\elevate.bat" :CheckAdmin` | 只检测，零弹窗。已是管理员返回 0，否则返回 1，并设置 `IT_ADMIN` / `IT_ADMIN_TAG` 供界面显示 |
+| `call "%IT_LIB%\elevate.bat" :Relabel` | 只刷新随语言变化的标签，不做任何探测，供主菜单每次重画时调用 |
+| `call "%IT_LIB%\elevate.bat" :RunElevated` | 确保 `IT_ELEV_CMD` 这条命令以管理员权限执行完毕；已是管理员则原地执行 |
+| `call "%IT_LIB%\elevate.bat" :RunAsAdmin` | 打开管理员命令提示符。0 成功 / 1 失败或用户取消 / 2 本机不可用 |
+| `call "%IT_LIB%\elevate.bat" :RunAsSystem` | 打开 SYSTEM 命令提示符，返回码同上 |
+| `call "%IT_LIB%\elevate.bat" :RunAsTI` | 打开 TrustedInstaller 命令提示符，返回码同上 |
 
 业务模块写需要管理员的动作时，只需三步：
 
 ```bat
 set "IT_ELEV_CMD=taskkill /F /PID 1234"
-call "%IT_LIB%\elevate.bat" :Run
+call "%IT_LIB%\elevate.bat" :RunElevated
 if errorlevel 1 goto :失败处理
 ```
 
@@ -211,13 +212,18 @@ if errorlevel 1 goto :失败处理
 2. **命令串里不能出现 `!`。** 调用方处于延迟展开环境，`!` 会被当作变量边界提前吃掉。
 3. **多个管理员动作请用 `&` 合并成一条命令**，它们会在同一次提权里全部执行，用户只需点一次 UAC。
 
-真正干活的是 `lib\elevate.vbs`。选 VBScript 而不是 PowerShell，是因为 WSH 从 Windows 98 起就是系统自带组件，XP 到 11 全覆盖，而 XP 上通常没有 PowerShell。
+真正干活的是两个引擎，`elevate.bat` 只负责按顺序试：
 
-`elevate.vbs` 的三个实现要点：
+| 引擎 | 什么时候用 | 说明 |
+| --- | --- | --- |
+| `lib\elevate.ps1` | 有 PowerShell，且不在受限语言模式 | 一个 `Start-Process -Verb RunAs` 完成提权，`-Wait` 之后还能直接读回真实退出码 |
+| `lib\elevate.vbs` | 其余情况：XP、缺 .NET、被组策略锁、CLM | WSH 从 Windows 98 起就是系统自带组件，XP 到 11 全覆盖 |
+
+两个引擎写**同一组临时文件**（`itb_elev_run.bat`、`elev_out.txt`、`elev_out.txt.done`），所以调用方不需要知道这次是哪个引擎答的：
 
 - **命令写进临时 `.bat` 再交给 cmd**，而不是拼成一行命令行。命令里可能带引号（进程名、路径），拼进命令行时引号层数极难对齐。
 - **输出重定向挂在 `call :__RUN` 上**。这样命令里用 `&` 串联的多条语句会全部写进同一个文件，也不会因为命令里出现括号而破坏重定向。
-- **`ShellExecute` 提权是异步的、拿不到退出码**，所以临时 bat 结束时把 `%errorlevel%` 写进 `.done` 文件，VBS 轮询该文件得知执行结束。
+- **提权后的进程不在当前进程树里，拿不到退出码**，所以临时 bat 结束时把 `%errorlevel%` 写进 `.done` 文件，引擎轮询该文件得知执行结束。
 
 命令输出经公共目录 `C:\Users\Public\ITToolBox\elev_out.txt` 回传——若用户用另一个管理员账户完成提权，`%TEMP%` 会指向那个账户的目录，原窗口读不到。
 
@@ -225,15 +231,18 @@ if errorlevel 1 goto :失败处理
 
 `modules\admin.bat` 只负责画菜单，每个入口就是一次 `call`；用什么方式提权由 `lib\env.bat` 在运行时判定，界面里不写死任何一条路径。
 
-| 目标 | 方式 | 退路 |
-| --- | --- | --- |
-| 管理员 | PowerShell `Start-Process -Verb RunAs` | PowerShell 不可用时退到 `elevate.vbs` 的 `ShellExecute "runas"` |
-| SYSTEM | Vista 及以上：`schtasks /ru SYSTEM` 建一次性任务；XP：`at /interactive` | 没有 PowerShell 时该入口标记为不可用 |
-| TrustedInstaller | SYSTEM 先启动 `TrustedInstaller` 服务，再用 PowerShell 复制它的进程令牌 | **无退路**，纯批处理无法表达令牌复制 |
+没有一个入口只有一条路，每个都按顺序试，前一条不通才走后面：
 
-三个关键设计：
+| 目标 | 方法 1 | 方法 2 | 方法 3 |
+| --- | --- | --- | --- |
+| 管理员 | PowerShell `Start-Process -Verb RunAs` | `elevate.vbs` 的 `ShellExecute "runas"` | — |
+| SYSTEM | `New-ScheduledTaskPrincipal -LogonType ServiceAccount` + `Register-ScheduledTask` | `schtasks /ru SYSTEM`（Win7 及更早，没有 ScheduledTasks 模块） | `at /interactive`（仅 XP） |
+| TrustedInstaller | 先按上面拿到 SYSTEM，再由 PowerShell 复制它的进程令牌 | 同左，宿主可用 `schtasks` | **到此为止**，令牌复制无法用批处理表达 |
+
+四个关键设计：
 
 - **SYSTEM 的计划任务跑在会话 0，用户看不见。** 所以任务里执行的是 `elevate.ps1 -Target System`，它复制令牌、用 `SeTcbPrivilege` 把会话号改成当前登录会话、以 `winsta0\default` 为桌面再创建进程——窗口才会出现在用户眼前。缺少 PowerShell 时这条路走不通，入口直接标记不可用，而不是弹一个谁也看不见的黑窗。
+- **注册任务用 cmdlet，不用 `schtasks`。** 任务服务把动作存成一整条命令行，其中每个引号都是「任务跑了但什么也没发生」的常见原因；`New-ScheduledTaskAction` 把程序和参数分开接收、自己负责加引号。`elevate.ps1` 建任务后轮询 SYSTEM 侧写回的退出码，拿到结论才 `Unregister-ScheduledTask`，删除前还会等任务实例结束，避免把刚建出来的窗口一起带走。
 - **TrustedInstaller 不是独立账户。** `NT SERVICE\TrustedInstaller` 的 SID 由服务名派生，新建服务冒名无效；`OpenProcess` 打开真实的 `TrustedInstaller.exe` 再复制令牌是唯一纯软件路径。该服务默认停止，脚本会先 `sc start` 把它拉起来，用完 `sc stop` 即可还原，**不修改任何服务配置**（因此不会出现"改完 ImagePath 忘记还原、Windows Update 永久损坏"的故障）。
 - **入口不隐藏、只解释。** 机器不支持时菜单项照常显示，点进去说明原因（缺 PowerShell / 没有该服务 / 被组策略限制），避免让人误以为工具箱坏了。
 
@@ -254,7 +263,7 @@ XP 上没有任何 UAC，管理员组本身就是最高权限，SYSTEM 只用于
 主菜单由 `lib\registry.bat` 描述：
 
 ```bat
-set "IT_MENU_COUNT=9"
+set "IT_MENU_COUNT=11"
 set "IT_MENU_1_NAME=%L_R1N%"
 set "IT_MENU_1_DESC=%L_R1D%"
 set "IT_MENU_1_KEY=1"
@@ -262,7 +271,7 @@ set "IT_MENU_1_GROUP=1"
 set "IT_TARGET_1=modules\system.bat"
 ```
 
-- `IT_MENU_n_KEY`：按键。1-7 给板块，字母给工具组（`L` 语言 / `H` 帮助 / `Q` 退出）；不写则默认用序号
+- `IT_MENU_n_KEY`：按键。1-8 给板块，字母给工具组（`L` 语言 / `H` 帮助 / `Q` 退出）；不写则默认用序号
 - `IT_MENU_n_GROUP`：分组号。组号变化时界面自动插入空行与组标题（文字取 `L_MENU_G2`），主菜单因此分成「板块」与「其他」两段
 - `IT_TARGET_n` 为空表示不跳转，填 `:Quit` 表示退出工具箱
 
@@ -310,7 +319,7 @@ goto :Main
 
 **脚本本身只写 ASCII，所有用户可见文字都从语言包取。**
 
-无需改动入口脚本、菜单引擎或界面库。需要管理员权限的动作，按上面的"提权器"三步调用 `elevate.bat :Run`——**不要自己写 `if "%IT_ADMIN%"=="0"` 去拦，也不要在模块里直接调 `runas`**，否则权限判断会出现第二套标准。
+无需改动入口脚本、菜单引擎或界面库。需要管理员权限的动作，按上面的"提权器"三步调用 `elevate.bat :RunElevated`——**不要自己写 `if "%IT_ADMIN%"=="0"` 去拦，也不要在模块里直接调 `runas`**，否则权限判断会出现第二套标准。
 
 需要判断系统版本时，用 `os.bat` 下发的标记（`IT_NT5` / `IT_VISTA` / `IT_WIN10` / `IT_OS_MAJOR` / `IT_OS_BUILD`），不要自己再解析一遍 `ver`。
 
@@ -371,7 +380,8 @@ ITToolBox.bat < nul
 - `IT_QUICK_CONFIRM=Y`：代答蓝屏的确认问题，供无头回归使用
 - `IT_QUICK_PATH=路径`：代填「运行指定程序」的路径输入框
 - `IT_ELEV_DRYRUN=1`：高级功能里三个命令提示符入口只打印"会用哪种方式、工作目录在哪"，不弹 UAC、不建任务
-- `IT_ENV_FORCE_ADM=ps|vbs`、`IT_ENV_FORCE_SYS=ps|at|none`、`IT_ENV_FORCE_TI=ps|none`：强制环境探测的结论，用来在一台"什么都有"的机器上复核"不可用"页面
+- `IT_ELEV_TASK_DRYRUN=1`：注册计划任务那一步只打印将要提交的任务动作（程序 + 参数），不真的注册
+- `IT_ENV_FORCE_ADM=ps|vbs`、`IT_ENV_FORCE_SYS=ps|schtasks|at|none`、`IT_ENV_FORCE_TI=ps|none`：强制环境探测的结论，用来在一台"什么都有"的机器上复核"不可用"页面
 - `set _T=HH:MM:SS` 后 `call lib\elevate.bat :AtTime`：单独校验 `at` 的一分钟进位（`23:59` → `00:00`、`08:08` → `08:09`）
 - `tools\fakereg\`：`reg.exe` 的替身。把该目录放到 `PATH` 最前面，两个开关页就能在完全不碰真实注册表的情况下跑通读写。状态存在同目录的 `state.txt`（`HideFileExt 0x1` / `Hidden 0x2` 这种格式），该文件由 `reg.cmd` 在缺失时自动按默认值生成，并且不进仓库，所以测试跑完不会把工作区弄脏
 

@@ -425,6 +425,7 @@ L_AD_E_TIM=TrustedInstaller method
 L_AD_M_PS=PowerShell (preferred)
 L_AD_M_VBS=VBScript (when PowerShell is unavailable)
 L_AD_M_TASK=Scheduled task + PowerShell
+L_AD_M_SCH=Scheduled task (schtasks, older systems)
 L_AD_M_AT=at schedule (XP only)
 L_AD_M_TI=PowerShell (duplicate the TrustedInstaller token)
 L_AD_M_NONE=not available

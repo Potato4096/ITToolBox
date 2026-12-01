@@ -438,6 +438,7 @@ L_AD_E_TIM=TrustedInstaller 提權方式
 L_AD_M_PS=PowerShell（優先）
 L_AD_M_VBS=VBScript（PowerShell 無法使用時）
 L_AD_M_TASK=排程工作 + PowerShell
+L_AD_M_SCH=排程工作（schtasks，舊系統）
 L_AD_M_AT=at 排程（XP 專用）
 L_AD_M_TI=PowerShell（複製 TrustedInstaller 權杖）
 L_AD_M_NONE=無可用方式

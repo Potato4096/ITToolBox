@@ -16,9 +16,10 @@ rem    IT_ENV_PSX            full path to it
 rem    IT_ENV_PSOK=1/0       it really answers (Probe)
 rem    IT_ENV_PSVER          2 / 3 / 4 / 5 (Probe)
 rem    IT_ENV_PSLANG         FullLanguage / ConstrainedLanguage (Probe)
+rem    IT_ENV_PSTASK         1 = ScheduledTasks module present (Probe)
 rem    IT_ENV_TI=1/0         TrustedInstaller service exists (Vista+)
 rem    IT_ENV_ADM            admin method: ps / vbs
-rem    IT_ENV_SYS            SYSTEM method: ps / at / none
+rem    IT_ENV_SYS            SYSTEM host: ps / schtasks / at / none
 rem    IT_ENV_TIM            TrustedInstaller method: ps / none
 rem
 rem  Test switches (never set in normal use):
@@ -31,11 +32,14 @@ rem    admin  - PowerShell Start-Process -Verb RunAs is the tidy route,
 rem             WSH ShellExecute "runas" is the fallback and works on
 rem             every Windows since 98.
 rem    SYSTEM - needs a host that already runs as SYSTEM. Vista and later
-rem             have schtasks /ru SYSTEM; XP has no such option and is
-rem             served by "at", whose scheduler runs as SYSTEM by design.
-rem             PowerShell is only used to move the new console into the
-rem             user session - without it the console lands in session 0
-rem             where nobody can see it, so the entry is disabled.
+rem             have scheduled tasks with a SYSTEM principal, registered
+rem             through the ScheduledTasks cmdlets and falling back to
+rem             schtasks /ru SYSTEM where that module is missing; XP has
+rem             neither and is served by "at", whose scheduler runs as
+rem             SYSTEM by design. PowerShell is also what moves the new
+rem             console into the user session - without it the console
+rem             lands in session 0 where nobody can see it, so on a machine
+rem             without a usable PowerShell the entry is disabled.
 rem    TI     - PowerShell only, no fallback: the jump from SYSTEM to
 rem             TrustedInstaller is a token duplication, which plain batch
 rem             cannot express. XP has no TrustedInstaller at all.
@@ -69,10 +73,11 @@ rem ------------------------------------------------------------ PowerShell
 :Probe
 set "IT_ENV_PSVER="
 set "IT_ENV_PSLANG="
+set "IT_ENV_PSTASK=0"
 set "IT_ENV_PSOK=0"
 if not "%IT_ENV_PS%"=="1" exit /b 1
 
-rem One start-up, two answers. Execution policy does not gate -Command, so
+rem One start-up, three answers. Execution policy does not gate -Command, so
 rem this also tells us whether the shell is usable at all even when scripts
 rem are locked down later. Output goes through a file instead of a for /f
 rem command string: the command carries quotes and single quotes, which are
@@ -81,12 +86,13 @@ set "_PF=%TEMP%\itb_env_probe.txt"
 if not defined TEMP set "_PF=%SystemRoot%\Temp\itb_env_probe.txt"
 if exist "%_PF%" del /f /q "%_PF%" >nul 2>&1
 
-"%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -Command "$v=$PSVersionTable.PSVersion.Major; $m=0; if($v -ge 3){$m=$ExecutionContext.SessionState.LanguageMode}; Write-Output ('ITPS ' + $v + ' ' + $m)" > "%_PF%" 2>nul
+"%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -Command "$v=$PSVersionTable.PSVersion.Major; $m=0; if($v -ge 3){$m=$ExecutionContext.SessionState.LanguageMode}; $t=0; if(Get-Command Register-ScheduledTask -ErrorAction SilentlyContinue){$t=1}; Write-Output ('ITPS ' + $v + ' ' + $m + ' ' + $t)" > "%_PF%" 2>nul
 
 if not exist "%_PF%" exit /b 1
-for /f "tokens=2,3" %%a in ('type "%_PF%" ^| findstr /b /c:"ITPS"') do (
+for /f "tokens=2,3,4" %%a in ('type "%_PF%" ^| findstr /b /c:"ITPS"') do (
     set "IT_ENV_PSVER=%%a"
     set "IT_ENV_PSLANG=%%b"
+    set "IT_ENV_PSTASK=%%c"
 )
 del /f /q "%_PF%" >nul 2>&1
 
@@ -114,8 +120,12 @@ rem XP: at /interactive is the only way to a visible SYSTEM console, and it
 rem does not need PowerShell at all.
 if "%IT_NT5%"=="1" set "IT_ENV_SYS=at"
 rem Vista and later: a scheduled task is the SYSTEM host; PowerShell then
-rem moves the console into the active session so it can be seen.
+rem moves the console into the active session so it can be seen. Which of
+rem the two task APIs to try first depends on whether the ScheduledTasks
+rem module is there - schtasks.exe is the same job for Windows 7 and older,
+rem and the runtime falls back to it if the module refuses to cooperate.
 if not "%IT_NT5%"=="1" if "%_PSUSABLE%"=="1" set "IT_ENV_SYS=ps"
+if not "%IT_NT5%"=="1" if "%_PSUSABLE%"=="1" if not "%IT_ENV_PSTASK%"=="1" set "IT_ENV_SYS=schtasks"
 
 if "%IT_ENV_TI%"=="1" if "%_PSUSABLE%"=="1" set "IT_ENV_TIM=ps"
 

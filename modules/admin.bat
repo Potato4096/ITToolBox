@@ -54,7 +54,7 @@ rem ================================================================ 1
 :ACT_1
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_1N%"
 echo.
-call "%IT_LIB%\elevate.bat" :AdminCmd
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo   %C_OK%%L_AD_OPEN%%C_RST%
@@ -65,7 +65,7 @@ rem ================================================================ 2-3
 :ACT_2
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_2N%"
 echo.
-call "%IT_LIB%\elevate.bat" :SystemCmd
+call "%IT_LIB%\elevate.bat" :RunAsSystem
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo   %C_OK%%L_AD_OPEN%%C_RST%
@@ -75,7 +75,7 @@ goto :Main
 :ACT_3
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_3N%"
 echo.
-call "%IT_LIB%\elevate.bat" :TICmd
+call "%IT_LIB%\elevate.bat" :RunAsTI
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo   %C_OK%%L_AD_OPEN%%C_RST%
@@ -108,6 +108,7 @@ if not "%IT_ENV_ADM%"=="ps" echo     %L_AD_M_VBS%
 echo.
 echo   %C_DESC%%L_AD_E_SYS%%C_RST%
 if "%IT_ENV_SYS%"=="ps" echo     %L_AD_M_TASK%
+if "%IT_ENV_SYS%"=="schtasks" echo     %L_AD_M_SCH%
 if "%IT_ENV_SYS%"=="at" echo     %L_AD_M_AT%
 if "%IT_ENV_SYS%"=="none" echo     %L_AD_M_NONE%
 echo.

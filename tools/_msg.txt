@@ -1,0 +1,46 @@
+refactor(elevate): 重写提权器，接口统一为 RunAs*，每个入口都带方法链
+
+接口改名，调用方一眼看出这是"以什么身份"做事：
+  :Check      -> :CheckAdmin
+  :Tag        -> :Relabel
+  :Run        -> :RunElevated
+  :AdminCmd   -> :RunAsAdmin
+  :SystemCmd  -> :RunAsSystem
+  :TICmd      -> :RunAsTI
+
+没有任何入口只有一条路，全部按链逐个试：
+  管理员      PowerShell Start-Process -Verb RunAs -> WSH ShellExecute runas
+  SYSTEM      ScheduledTasks cmdlet（-LogonType ServiceAccount）
+              -> schtasks /ru SYSTEM（Win7 及更早）
+              -> at /interactive（仅 XP）
+  TI          上面拿到 SYSTEM 后再复制令牌，到此为止（批处理无法表达）
+
+计划任务改为 PowerShell 的 New-ScheduledTaskAction / Principal / Register /
+Start / Unregister，而不是拼 schtasks 的命令行：任务服务把动作存成一整条
+字符串，其中的引号是"任务跑了但什么也没发生"的常见原因，而 cmdlet 把程序
+与参数分开接收、自己加引号。
+
+SYSTEM 侧不再写"开始跑"标记，改为把真实退出码写进 -Result 文件；管理员侧
+轮询它，拿到结论才删任务，删之前还等任务实例结束，避免把刚建出来的窗口
+一起带走。注册失败的退出码细分为 2（无 cmdlet）与 4（服务拒绝），这两个
+才触发 schtasks 退路，1（任务跑完但失败）不再重复试第二种宿主。
+
+env.bat 的一次 PowerShell 探测顺带回答"有没有 ScheduledTasks 模块"
+（IT_ENV_PSTASK），据此把 IT_ENV_SYS 精确到 ps / schtasks / at / none。
+
+两个引擎写同一组临时文件（itb_elev_run.bat / elev_out.txt / .done），
+PS 侧补上命令模式（-Out + 读回 done 文件），所以 elevate.bat 不需要知道
+这次是谁答的。
+
+顺带修掉三个坑：
+- 目录以反斜杠结尾时，"-Cwd "D:\"" 会被 powershell.exe 当成转义引号，
+  参数炸掉。新增 :PathArg 去掉尾部分隔符，脚本收到裸盘符时再补回来。
+- IT_ELEV_DRYRUN 在第一条链失败后就被清空，导致第二条链真的执行命令；
+  改为只在各出口清除。
+- 入口名与注册表 / 帮助页 / README 里的"1-7 板块"等过期描述一并对齐。
+
+回归：管理员控制台 dry-run 链 ps > vbs、SYSTEM 与 TI 的链与工作目录、
+回跳命令 call "...elevate.bat" :HostWorker 的引号完整、PS 链故意打断后
+自动落到 VBS 且不真的执行命令、原地执行真的跑出命令输出、旧系统方法标签
+（schtasks）在自检页正确显示、三语界面与既有回归脚本全部通过；
+491 处文案引用全命中，脚本仍为纯 ASCII + CRLF。版本 0.9.0。

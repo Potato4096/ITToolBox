@@ -145,7 +145,7 @@ call :Ask "%L_PW_ASK_ELEV%"
 if errorlevel 1 goto :Canceled
 set "IT_ELEV_CMD=shutdown /s /t 3"
 if "%IT_NT5%"=="1" set "IT_ELEV_CMD=shutdown -s -t 3 -f"
-call "%IT_LIB%\elevate.bat" :Run
+call "%IT_LIB%\elevate.bat" :RunElevated
 if errorlevel 1 goto :Failed
 echo.
 echo   %C_OK%%L_PW_SHUT_OK2%%C_RST%
@@ -183,7 +183,7 @@ call :Ask "%L_PW_ASK_ELEV%"
 if errorlevel 1 goto :Canceled
 set "IT_ELEV_CMD=shutdown /r /t 3"
 if "%IT_NT5%"=="1" set "IT_ELEV_CMD=shutdown -r -t 3 -f"
-call "%IT_LIB%\elevate.bat" :Run
+call "%IT_LIB%\elevate.bat" :RunElevated
 if errorlevel 1 goto :Failed
 echo.
 echo   %C_OK%%L_PW_RB_OK2%%C_RST%
@@ -249,7 +249,7 @@ call :Ask "%L_PW_ASK_HBON%"
 if errorlevel 1 goto :Canceled
 
 set "IT_ELEV_CMD=powercfg /hibernate on"
-call "%IT_LIB%\elevate.bat" :Run
+call "%IT_LIB%\elevate.bat" :RunElevated
 if errorlevel 1 goto :Failed
 
 echo.
@@ -277,7 +277,7 @@ call :Ask "%L_PW_ASK_BIOS%"
 if errorlevel 1 goto :Canceled
 
 set "IT_ELEV_CMD=shutdown /r /fw /t 3"
-call "%IT_LIB%\elevate.bat" :Run
+call "%IT_LIB%\elevate.bat" :RunElevated
 if errorlevel 1 goto :Failed
 
 echo.
