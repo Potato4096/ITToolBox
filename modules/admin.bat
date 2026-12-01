@@ -48,6 +48,10 @@ rem ================================================================ 1
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_1N%"
 echo.
 call "%IT_LIB%\elevate.bat" :RunAsAdmin
+rem 1223 first: "if errorlevel N" means "N or more", so the cancelled case
+rem would otherwise be caught by the 2 below and be reported as a machine
+rem that cannot elevate at all.
+if errorlevel 1223 goto :Cancel
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo   %C_OK%%L_AD_OPEN%%C_RST%
@@ -111,5 +115,11 @@ goto :Main
 :Fail
 echo.
 echo   %C_ERR%%L_AD_FAIL%%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:Cancel
+echo.
+echo   %C_WARN%%L_EL_CANCEL%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main

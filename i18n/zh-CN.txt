@@ -511,3 +511,4 @@ L_FS_UNIT=个
 ; ---- native language names, identical in every pack ----
 
 L_EL_TODO=提权内核正在重构，此操作暂时不可用。
+L_EL_CANCEL=已取消提权，操作未执行

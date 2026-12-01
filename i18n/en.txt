@@ -495,3 +495,4 @@ L_FS_UNIT=
 ; ---- native language names, identical in every pack ----
 
 L_EL_TODO=The elevation engine is being rebuilt, this action is unavailable for now.
+L_EL_CANCEL=Elevation cancelled, nothing was run
