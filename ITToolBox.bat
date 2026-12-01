@@ -19,15 +19,16 @@ rem
 rem  Permission policy:
 rem    Startup only CHECKS the permission, never asks for elevation and
 rem    never raises UAC. Modules call lib\elevate.bat right before an
-rem    action that needs admin rights: already elevated runs in place
-rem    (same window, menu position kept), otherwise one UAC prompt.
-rem    The advanced section adds SYSTEM and TrustedInstaller consoles;
-rem    which method each one uses is decided by lib\env.bat at run time,
-rem    never guessed here.
+rem    action that needs admin rights, so the jump happens at the moment
+rem    it is needed and not one second earlier.
+rem    That file is currently an interface only: its engines were removed
+rem    so the layer can be rebuilt, and every command entry reports "not
+rem    built yet". The call sites stay as they are, so the rewrite does
+rem    not touch a single module.
 rem
-rem  Compatibility: Windows XP through 11. Only the optional arrow key
-rem  engine and the two token based consoles need PowerShell; everything
-rem  else uses built-in tools. See README.md.
+rem  Compatibility: Windows XP through 11. The arrow key engine is the
+rem  only optional part that needs PowerShell; everything else uses
+rem  built-in tools. See README.md.
 rem ================================================================
 
 rem Remember the original code page and restore it on exit, so the
@@ -49,7 +50,7 @@ if "%IT_ROOT:~-1%"=="\" set "IT_ROOT=%IT_ROOT:~0,-1%"
 set "IT_LIB=%IT_ROOT%\lib"
 set "IT_MOD=%IT_ROOT%\modules"
 set "IT_DATA=%IT_ROOT%\data"
-set "IT_VERSION=0.9.1"
+set "IT_VERSION=0.9.2"
 
 rem ---------------- OS version ----------------
 rem Must run before core.bat: colour support depends on the OS version.

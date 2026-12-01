@@ -105,13 +105,15 @@ if exist "%SystemRoot%\System32\cscript.exe" (
 ) else (
     echo   cscript      %C_ERR%%L_ST_CS_NO%%C_RST%
 )
-if exist "%IT_LIB%\elevate.bat" if exist "%IT_LIB%\elevate.vbs" (
+if exist "%IT_ROOT%\i18n\zh-CN.txt" (
     echo   i18n         %C_OK%%L_ST_OK%%C_RST%
 ) else (
     echo   i18n         %C_ERR%%L_ST_NO%%C_RST%
 )
-if exist "%IT_LIB%\elevate.bat" if exist "%IT_LIB%\elevate.vbs" (
-    echo   elevate      %C_OK%%L_ST_OK%%C_RST%
+rem Only the interface is checked: the engines it used to call are being
+rem rewritten, so their absence is the normal state right now, not a fault.
+if exist "%IT_LIB%\elevate.bat" (
+    echo   elevate      %C_OK%%L_ST_ELEV_IF%%C_RST%
 ) else (
     echo   elevate      %C_ERR%%L_ST_ELEV_NO%%C_RST%
 )
@@ -130,7 +132,7 @@ if exist "%IT_DATA%\classroom-apps.txt" (
 ) else (
     echo   applist      %C_ERR%%L_ST_APPS_NO%%C_RST%
 )
-if exist "%IT_I18N_DIR%\%IT_LANG%.bat" (
+if exist "%IT_I18N_DIR%\%IT_LANG%.txt" (
     echo   %L_ST_LANG_N%	%C_OK%%IT_LANG%%C_RST%
 ) else (
     echo   %L_ST_LANG_N%	%C_ERR%%L_ST_LANG_NO%%C_RST%
