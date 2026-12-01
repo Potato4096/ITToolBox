@@ -1,0 +1,26 @@
+feat(admin): 新增「高级功能」板块，三种提权命令提示符 + 环境探测
+
+主菜单第 8 板块，内部 4 项 + B 返回：管理员 / SYSTEM / TrustedInstaller
+三个命令提示符，外加一页提权环境自检。语言/帮助/退出顺延为 9-11 项，
+按键仍是 L/H/Q，帮助页的「数字键 1-7」同步改为 1-8。
+
+新增 lib\env.bat 作为全项目唯一的能力来源：探测系统版本、PowerShell
+是否存在与是否被 CLM 限制、TrustedInstaller 服务是否存在，再据决定
+每种身份用哪条路。elevate.bat 只负责执行，不自己判断。
+
+- 管理员：优先 PowerShell 的 Start-Process -Verb RunAs，失败或不可用
+  时退到 elevate.vbs 的 ShellExecute "runas"（新增窗口模式）。
+- SYSTEM：Vista 及以上用 schtasks /ru SYSTEM 建一次性任务，XP 用
+  at /interactive。任务里跑的是 elevate.ps1 -Target System，它复制
+  令牌、用 SeTcbPrivilege 把会话号改成当前登录会话、以 winsta0\default
+  为桌面建进程，窗口才会出现在用户眼前；没有 PowerShell 时该入口
+  直接标记不可用，不退化成看不见的会话 0 窗口。
+- TrustedInstaller：没有退路。先由 SYSTEM 拉起服务再复制其进程令牌，
+  纯批处理无法表达。全程只 sc start / sc stop，不修改任何服务配置。
+
+elevate.ps1 内的 P/Invoke 单独编译校验通过（15 个入口），非 SYSTEM
+身份下按预期以退出码 3 拒绝执行。at 的分钟进位用注入 _T 复核了
+23:59 -> 00:00、08:08 -> 08:09 等边界。
+
+文案三语各新增 33 键（L_AD_*）与 L_HP_PERM5，共 490 处引用全部命中；
+脚本仍为纯 ASCII + CRLF。版本 0.8.0。

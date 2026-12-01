@@ -9,6 +9,7 @@
 '    IT_ELEV_OUT   file the command output is written to
 '    IT_ADMIN      1 = already elevated, 0 = standard user
 '    IT_ROOT       working directory (toolbox root)
+'    IT_ELEV_WINDOW 1 = open an elevated console instead of running a command
 '
 '  Exit code:
 '    the command's own exit code / 1223 = UAC cancelled / 9009 = internal error
@@ -35,6 +36,7 @@ Option Explicit
 
 Dim fso, sh, env
 Dim cmdText, outFile, doneFile, batFile, cwd, isAdmin, code
+Dim winMode, shellApp
 
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh = CreateObject("WScript.Shell")
@@ -55,6 +57,25 @@ If cwd = "" Then
     cwd = sh.CurrentDirectory
 ElseIf Not fso.FolderExists(cwd) Then
     cwd = sh.CurrentDirectory
+End If
+
+' ---------------- window mode ----------------
+' The administrator console entry uses this when PowerShell is missing or
+' blocked. There is a console to open, not a command to run: ShellExecute
+' returns as soon as UAC answers, so no exit code can be collected and the
+' only reportable failure is the prompt being dismissed.
+winMode = Trim(env("IT_ELEV_WINDOW"))
+If winMode = "1" Then
+    Set shellApp = CreateObject("Shell.Application")
+    On Error Resume Next
+    shellApp.ShellExecute "cmd.exe", "/k cd /d " & Chr(34) & cwd & Chr(34), cwd, "runas", 1
+    If Err.Number <> 0 Then
+        Err.Clear
+        On Error Goto 0
+        WScript.Quit 1
+    End If
+    On Error Goto 0
+    WScript.Quit 0
 End If
 
 doneFile = outFile & ".done"
