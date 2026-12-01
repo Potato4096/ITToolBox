@@ -63,24 +63,13 @@ rem ================================================================ 2
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_2N%"
 echo.
 echo   %C_DESC%%L_AD_2D%%C_RST%
-if not defined IT_ADV_CWD set "IT_ADV_CWD=%CD%"
 echo.
-echo   %C_NAME%%L_AD_CMD_DIR%%C_RST% %IT_ADV_CWD%
-echo   %C_DESC%%L_AD_CMD_TIP%%C_RST%
+echo   %C_WARN%%L_AD_SYS_WARN%%C_RST%
 echo.
-set "IT_L_CMD="
-set /p "IT_L_CMD=  > "
-if not defined IT_L_CMD set "IT_L_CMD=whoami /user"
-set "IT_ELEV_CMD=%IT_L_CMD%"
-echo.
-echo   %C_DESC%%L_AD_SYS_RUN%%C_RST%
 call "%IT_LIB%\elevate.bat" :RunAsSystem
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
-echo.
-rem No exit code means the task outlived the wait and the elevation layer
-rem has already said so; printing "finished" here would contradict it.
-if defined IT_SYS_CODE echo   %C_OK%%L_AD_DONE%%C_RST%   %L_AD_RC% %IT_SYS_CODE%
+echo   %C_OK%%L_AD_OPEN%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 

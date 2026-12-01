@@ -11,15 +11,15 @@ rem    call elevate.bat :CheckAdmin     set IT_ADMIN / IT_ADMIN_TAG, no prompt
 rem    call elevate.bat :Relabel        refresh the labels after a language switch
 rem    call elevate.bat :RunElevated    run IT_ELEV_CMD as administrator
 rem    call elevate.bat :RunAsAdmin     open an administrator console
-rem    call elevate.bat :RunAsSystem    run IT_ELEV_CMD as SYSTEM
+rem    call elevate.bat :RunAsSystem    open a SYSTEM console
 rem
 rem  Return codes the callers already handle:
 rem    0 done   1 failed   2 not available here   1223 UAC cancelled
 rem
 rem  State:
-rem    :RunAsAdmin    done   - walks the chain below
+rem    :RunAsAdmin    done   - walks the runas chain below
 rem    :RunElevated   done   - same chain, then waits for the result
-rem    :RunAsSystem   done   - borrows the Task Scheduler, see below
+rem    :RunAsSystem   done   - its own chain, further down
 rem
 rem  No entry trusts a single method. :RunAsAdmin and :RunElevated walk:
 rem
@@ -206,28 +206,24 @@ echo   [dry-run] cwd=%IT_ADV_CWD%
 echo   [dry-run] cmd=%IT_SYS_CMD%
 exit /b 0
 
-rem ------------------------------------------------------------ SYSTEM
-rem A SYSTEM task has two faces and the logon type picks which one:
+rem ------------------------------------------------------------ SYSTEM console
+rem A SYSTEM console, borrowed from the Task Scheduler. Batch cannot
+rem create a process as SYSTEM and the runas verb stops at administrator,
+rem so the scheduler is the only bridge a plain .bat has.
 rem
-rem   Interactive     the task runs with an interactive token in the
-rem                   logged-on session, so a window the command opens
-rem                   lands on the desktop the user is looking at.
-rem                   PowerShell can ask for this; schtasks has no way to
-rem                   express it, which is exactly why method 1 earns its
-rem                   place here instead of being a PowerShell-only copy
-rem                   of method 2.
-rem   ServiceAccount  the task runs in session 0, where there is no
-rem                   desktop: the command still runs and its output still
-rem                   comes back, but a window it opens is never seen.
-rem
-rem Either way the result is read from files, because a task hands back
-rem nothing else - no exit code, no console, no handle.
-rem
-rem The two methods differ only in who creates the task:
 rem   method 1  elevate-system.ps1  New-ScheduledTask* (Windows 8+)
-rem   method 2  elevate-system.vbs  schtasks.exe (Windows XP+)
-rem Both write the same runner .cmd, so the wait below is shared and
-rem only the start is retried - the command itself never runs twice.
+rem   method 2  elevate-system.vbs  WSH launcher + schtasks (Windows XP+)
+rem
+rem Both register a SYSTEM principal whose action is cmd.exe /k, ask for
+rem an interactive token so the console lands in the current session
+rem (method 1: -LogonType Interactive, method 2: /it), start it, and
+rem return. Nothing is waited for and nothing is read back: the console
+rem is for whoever is sitting at the machine, so this returns as soon as
+rem the task is started - the same shape as :RunAsAdmin above.
+rem
+rem Neither method falls back to a service-account logon. That token
+rem belongs to session 0, where the console would exist and never be
+rem seen, which is worse than an honest failure.
 :RunAsSystem
 call :Need
 call :CmdPrep
@@ -239,18 +235,18 @@ if not "%IT_ADMIN%"=="1" goto :SysNoAdmin
 rem No schtasks, no task scheduler to borrow: this machine cannot do it.
 if not exist "%SystemRoot%\System32\schtasks.exe" exit /b 2
 
-rem Start clean: a half-finished earlier attempt would otherwise be read
-rem as this run's result.
+rem Start clean: an older task would still be holding its console, and
+rem -Force / /f replace the definition without ending that instance.
 call :CmdClean
 
 rem ---- method 1: PowerShell, the documented cmdlets
 "%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0elevate-system.ps1" >nul 2>&1
-if not errorlevel 1 goto :CmdWait
+if not errorlevel 1 exit /b 0
 
-rem ---- method 2: WSH drives schtasks, nothing above Vista required
-del /f /q "%IT_SYS_RC%" >nul 2>&1
+rem ---- method 2: WSH drives schtasks, nothing above XP required
 cscript //nologo //B "%~dp0elevate-system.vbs" >nul 2>&1
 if errorlevel 1 goto :CmdFail
+exit /b 0
 
 rem -------------------------------------------------- waiting for the result
 rem The runner writes its exit code last, so the file appearing is the
@@ -258,8 +254,9 @@ rem signal that the command finished. A minute is generous enough for the
 rem commands these entries are for; going past it does not cancel the work,
 rem because the work is still real and the caller only wanted it started.
 rem
-rem Administrator and SYSTEM share this wait on purpose: neither can hold
-rem the process handle, and both leave the same three files behind.
+rem Only :RunElevated lands here: a runas'd process belongs to another
+rem tree that this one cannot hold a handle to, so the result has to come
+rem back through files.
 :CmdWait
 set /a IT_SYS_N=0
 :CmdWaitLoop
@@ -286,9 +283,8 @@ echo   %C_DESC%%L_AD_SYS_NONE%%C_RST%
 call :CmdClean
 exit /b 0
 
-rem Still no result. No cleanup here on purpose: on the SYSTEM route the
-rem task is most likely still running, and deleting it would terminate the
-rem command the user asked for.
+rem Still no result: the elevated process outlived the wait. No cleanup
+rem on purpose - the runner may still be writing.
 :CmdSlow
 set "IT_SYS_CODE="
 if not defined C_WARN set "C_WARN="
@@ -309,11 +305,10 @@ echo   %C_ERR%%L_AD_NEEDADMIN%%C_RST%
 exit /b 1
 
 :SysDry
-echo   [dry-run] system task
+echo   [dry-run] system console
 echo   [dry-run] chain: ps1 ^> vbs+schtasks
 echo   [dry-run] task=%IT_SYS_TASK%
-echo   [dry-run] run=%IT_SYS_RUN%
-echo   [dry-run] cmd=%IT_SYS_CMD%
+echo   [dry-run] cwd=%IT_ADV_CWD%
 exit /b 0
 
 rem ------------------------------------------------------------ helpers

@@ -1,42 +1,43 @@
 ' ================================================================
-'  elevate-system.vbs - the SYSTEM task, method 2
-'  Job: same as elevate-system.ps1, done with the two engines that
-'       have shipped with Windows since 2000 instead of PowerShell:
-'       the file system object writes the runner, schtasks creates
-'       and starts the task.
+'  elevate-system.vbs - the SYSTEM console, method 2
+'  Job: the same task as elevate-system.ps1, built with the tools
+'       that have shipped with every Windows since XP: WSH writes a
+'       two line launcher, schtasks creates and starts the task.
 '
-'  Why it exists: New-ScheduledTask* only arrived with Windows 8 and
-'  PowerShell 3. schtasks.exe is on every machine from XP up, so this
-'  is the route that keeps :RunAsSystem working on the old builds the
-'  toolbox still supports.
+'  Why it exists: New-ScheduledTask* arrived with PowerShell 3, so
+'  Windows 7 and XP cannot use method 1. schtasks /ru SYSTEM is on
+'  every one of them.
 '
-'  Same contract as the .ps1: arguments through the environment, start
-'  and return, exit 0 or 1. The wait belongs to lib\elevate.bat.
+'  Same contract as the .ps1: the plan arrives in the environment,
+'  start and return, exit 0 or 1.
 '
-'  Encoding: ASCII source. The runner is written as GBK on purpose -
+'  /it is this route's way of asking for the same interactive token
+'  the .ps1 asks for with -LogonType Interactive.
+'
+'  Why a launcher file: schtasks has no way to set the working
+'  directory of a task, so cmd.exe would open in System32. Two lines
+'  in a .cmd - cd, then cmd /k - put the prompt where the user was.
+'
+'  Encoding: ASCII source. The launcher is written as GBK on purpose:
 '  cmd reads .cmd files in the OEM code page, not as UTF-8.
 ' ================================================================
 
 Option Explicit
 
 Dim sh, fso, env2
-Dim cmd, cwd, run, out, rc, task
+Dim cwd, run, task, it
 Dim nl, q, text, arg, short
 
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set env2 = sh.Environment("PROCESS")
 
-cmd = env2("IT_SYS_CMD")
 cwd = env2("IT_ADV_CWD")
 run = env2("IT_SYS_RUN")
-out = env2("IT_SYS_OUT")
-rc = env2("IT_SYS_RC")
 task = env2("IT_SYS_TASK")
 
-If Len(cmd) = 0 Then cmd = "whoami /user"
 If Len(task) = 0 Then task = "ITToolBox_System"
-If Len(run) = 0 Or Len(out) = 0 Or Len(rc) = 0 Then WScript.Quit 1
+If Len(run) = 0 Then WScript.Quit 1
 If Len(cwd) = 0 Then cwd = env2("SystemRoot")
 If Len(cwd) = 0 Then cwd = "C:\Windows"
 If Not fso.FolderExists(cwd) Then cwd = "C:\Windows"
@@ -44,22 +45,19 @@ If Not fso.FolderExists(cwd) Then cwd = "C:\Windows"
 nl = vbCrLf
 q = Chr(34)
 
-' The command is wrapped in a group so that a command joined with &
-' still sends every part's output to the file, not just the last one's.
 text = "@echo off" & nl & _
        "cd /d " & q & cwd & q & nl & _
-       "(" & cmd & ") > " & q & out & q & " 2>&1" & nl & _
-       ">" & q & rc & q & " echo %errorlevel%" & nl
+       q & "%ComSpec%" & q & " /k" & nl
 
-If Not WriteRunner(fso, run, text) Then WScript.Quit 1
+If Not WriteLauncher(fso, run, text) Then WScript.Quit 1
 
-' Clear the previous task first: /f alone would overwrite the
-' definition, but not the state a half-finished run left behind.
+' A task left over from an earlier session may still be holding a
+' console; /f then only replaces the definition, not that instance.
 sh.Run "schtasks /delete /tn " & q & task & q & " /f", 0, True
 
-' /tr takes a path with no room for quoting of its own, so a path with
-' spaces is handed over through its short name, or wrapped in the
-' single quotes the scheduler accepts around an action path.
+' /tr takes one argument string with no room for quoting of its own,
+' so a path with spaces is handed over through its short name, or
+' wrapped in the single quotes the scheduler accepts.
 arg = q & run & q
 If InStr(run, " ") > 0 Then
     short = ShortPath(fso, run)
@@ -70,24 +68,32 @@ If InStr(run, " ") > 0 Then
     End If
 End If
 
+' schtasks spells "interactive token" as /it: the task then runs only
+' while that account has a session, which is what puts the console on
+' the desktop the user is looking at. XP has no session isolation - a
+' SYSTEM console is visible there either way - and /it would only add
+' "run only when the user is logged on", which SYSTEM never is.
+it = ""
+If env2("IT_NT5") <> "1" Then it = " /it"
+
 If sh.Run("schtasks /create /tn " & q & task & q & " /tr " & arg & _
-          " /sc once /st 00:00 /ru SYSTEM /f", 0, True) <> 0 Then
-    ' /f only exists from Vista on; XP says "already exists" instead, and
-    ' the delete above has just made sure it does not.
+          " /sc once /st 00:00 /ru SYSTEM" & it & " /f", 0, True) <> 0 Then
+    ' /f only exists from Vista on; XP says "already exists" instead,
+    ' and the delete above has just made sure it does not.
     If sh.Run("schtasks /create /tn " & q & task & q & " /tr " & arg & _
-              " /sc once /st 00:00 /ru SYSTEM", 0, True) <> 0 Then WScript.Quit 1
+              " /sc once /st 00:00 /ru SYSTEM" & it, 0, True) <> 0 Then WScript.Quit 1
 End If
 If sh.Run("schtasks /run /tn " & q & task & q, 0, True) <> 0 Then WScript.Quit 1
 
 WScript.Quit 0
 
 ' ---------------------------------------------------------------- helpers
-' ADODB is the only built-in way to write a text file in a chosen
-' code page; the file system object can only do ASCII or UTF-16, and
-' cmd would read the latter as garbage. If ADODB is missing or refuses
-' the charset, ASCII is still correct for every command that is not
-' Chinese, so the fallback stays useful instead of failing outright.
-Function WriteRunner(f, path, body)
+' ADODB is the only built-in way to write a text file in a chosen code
+' page; the file system object can only do ASCII or UTF-16, and cmd
+' would read the latter as garbage. If ADODB is missing or refuses the
+' charset, ASCII is still correct for every path that is not Chinese,
+' so the fallback stays useful instead of failing outright.
+Function WriteLauncher(f, path, body)
     Dim st, tf, ok
     ok = False
     On Error Resume Next
@@ -113,7 +119,7 @@ Function WriteRunner(f, path, body)
         End If
     End If
     On Error GoTo 0
-    WriteRunner = ok
+    WriteLauncher = ok
 End Function
 
 Function ShortPath(f, path)

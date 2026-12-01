@@ -2,7 +2,7 @@
 
 一个基于 Windows 批处理（BAT）的轻量级命令行工具箱，面向**中小学信息技术课与机房日常维护**。纯脚本实现，无需安装，双击即可运行；采用模块化架构，新增功能只需新增一个模块文件并在注册表登记。
 
-当前版本：v0.9.5（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
+当前版本：v0.9.6（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
 
 ## 兼容性
 
@@ -39,7 +39,7 @@
 | 文件工具 | 当前目录列表、目录体积统计、批量重命名、**显示文件扩展名**、**显示隐藏的文件**（后两项只负责打开：不管当前是什么设置，按下就改成"显示"，改的是 HKCU 下 Explorer\Advanced 的 `HideFileExt` / `Hidden`，改完可一键重启资源管理器生效） |
 | 电源管理 | 关机、重启、睡眠、休眠、重启到 BIOS、注销、锁定屏幕、查看电源能力 |
 | 快捷操作 | **资源管理器、任务管理器、命令提示符、控制面板、记事本、画图、计算器**各自一个按键；**运行指定程序**手输路径即可启动；**一键蓝屏**立即触发真实的系统崩溃（有确认与 3 秒缓冲） |
-| 高级功能 | **管理员控制台**（PowerShell 优先、VBS 兜底）、**SYSTEM 执行命令**（借任务计划程序，PS 优先、schtasks 兜底）两个高权限入口，外加一页环境自检（系统版本 / 当前权限 / PowerShell 状态） |
+| 高级功能 | **管理员控制台**（PowerShell 优先、VBS 兜底）、**SYSTEM 命令提示符**（借任务计划程序，明确指定交互式登录类型，PS 优先、schtasks 兜底）两个高权限入口，外加一页环境自检（系统版本 / 当前权限 / PowerShell 状态） |
 | 设置与关于 | 版本与权限状态、当前操作方式、运行环境自检 |
 | 语言 | 简体中文 / 繁體中文 / English，切换后立即生效并记住选择 |
 | 帮助 | 操作方式、权限说明、电源安全、切换语言、编码说明、常见问题 |
@@ -116,8 +116,8 @@ ITToolBox/
 │  ├─ elevate.bat         提权接口：全项目唯一的权限入口，负责方法链编排
 │  ├─ elevate.ps1         提权引擎（首选）：console 开窗口 / run 跑命令，区分 UAC 取消
 │  ├─ elevate.vbs         提权引擎（退路）：ShellExecute "runas"，XP 到 11 全覆盖
-│  ├─ elevate-system.ps1  SYSTEM 引擎（首选）：New-ScheduledTask*，可选交互式登录类型
-│  ├─ elevate-system.vbs  SYSTEM 引擎（退路）：WSH 写 runner + schtasks，XP 到 11 全覆盖
+│  ├─ elevate-system.ps1  SYSTEM 引擎（首选）：New-ScheduledTask* 建 cmd /k 任务，-LogonType Interactive
+│  ├─ elevate-system.vbs  SYSTEM 引擎（退路）：WSH 写 launcher + schtasks /it，XP 到 11 全覆盖
 │  ├─ info.bat            系统与硬件信息采集（注册表 + systeminfo）
 │  ├─ lab.bat             机房维护助手：进程扫描 / 进程列表
 │  └─ power.bat           电源助手：解析 powercfg 能力 / 执行睡眠与休眠
@@ -190,8 +190,8 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 | --- | --- | --- |
 | `lib\elevate.ps1` | 首选 | `Start-Process -Verb RunAs`，一句调用完成提权，并且能把"用户关掉了 UAC 提示"（1223）与其他失败区分开。两个模式：`console` 开窗口，`run` 跑命令 |
 | `lib\elevate.vbs` | 退路 | `ShellExecute "runas"`。WSH 从 Windows 98 起就是系统组件，XP 到 11 全覆盖，所以这条退路几乎不会缺席 |
-| `lib\elevate-system.ps1` | SYSTEM 首选 | `New-ScheduledTask*` 建临时任务，**能指定登录类型**（`Interactive` / `ServiceAccount`），Windows 8 起 |
-| `lib\elevate-system.vbs` | SYSTEM 退路 | WSH 写 runner + `schtasks /ru SYSTEM`，Windows XP 起；`schtasks` 只能产出 `ServiceAccount` 那一面 |
+| `lib\elevate-system.ps1` | SYSTEM 首选 | `New-ScheduledTask*` 建一个 `cmd.exe /k` 任务，**明确写死 `-LogonType Interactive`**，Windows 8 起 |
+| `lib\elevate-system.vbs` | SYSTEM 退路 | WSH 写 launcher + `schtasks /ru SYSTEM /it`，Windows XP 起；`/it` 是命令行里唯一能表达"交互式令牌"的开关 |
 
 | 调用 | 行为 | 返回码 |
 | --- | --- | --- |
@@ -199,7 +199,7 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 | `:Relabel` | 只刷新随语言变化的标签，不做任何探测 | 0 |
 | `:RunElevated` | 需要时弹一次 UAC，以管理员权限执行 `IT_ELEV_CMD`，输出与退出码回本窗口 | 0 / 1 / 1223 |
 | `:RunAsAdmin` | 打开管理员命令提示符 | 0 / 1 / 1223 |
-| `:RunAsSystem` | 以 SYSTEM 身份执行 `IT_ELEV_CMD`，输出与退出码回本窗口 | 0 / 1 / 2 |
+| `:RunAsSystem` | 在当前会话打开 SYSTEM 命令提示符，打开即交回菜单 | 0 / 1 / 2 |
 
 五个入口全部可用：前两个只读权限状态，后三个各自带完整的方法链。
 
@@ -236,16 +236,15 @@ if errorlevel 1 goto :失败处理
 ### :RunAsSystem 的方法链
 
 ```
-method 1   elevate-system.ps1   New-ScheduledTask* 建临时任务（Windows 8 起）
-method 2   elevate-system.vbs   WSH 写 runner + schtasks 建同一个任务（Windows XP 起）
+method 1   elevate-system.ps1   New-ScheduledTask* + -LogonType Interactive（Windows 8 起）
+method 2   elevate-system.vbs   WSH 写 launcher + schtasks /ru SYSTEM /it（Windows XP 起）
 ```
 
-- **为什么绕道任务计划程序。** 批处理没有 CreateProcessAsUser，`runas` 动词也只到管理员一级。要在纯批处理里碰到 SYSTEM，唯一的桥是任务计划程序的 `/ru SYSTEM`。
-- **登录类型决定有没有窗口。** 这是两个方法真正拉开差距的地方。`Interactive`（交互式令牌）让任务跑在**已登录的会话**里，命令打开的窗口会真的出现在桌面上；`ServiceAccount`（服务账户）跑在**会话 0**，那里没有桌面，窗口存在但永远看不见。`:New-ScheduledTaskPrincipal -LogonType` 能指名要哪一种，`schtasks` 命令行没有对应的旋钮——所以方法 1 不是方法 2 的 PowerShell 复刻，它多一种能力。
-- **交互优先，失败就退静默。** 方法 1 先试 `Interactive`（没人登录、或有策略禁止交互式 SYSTEM 任务时会失败），失败再退 `ServiceAccount`；两种都能把命令跑完并把输出带回来，区别只是窗口能不能被看见。方法 2 只有 `ServiceAccount` 这一面。
-- **runner 是把命令原样写成一个 .cmd。** 任务动作只能带"程序 + 一段参数"，把 `cmd /c <命令> > out 2>&1` 塞进那段参数里，引号会一路打架；写成文件就绕开了全部转义，中文命令也不会在传递中变成问号。
-- **两条方法只差"谁来建任务"，命令只跑一次。** 方法 1 只有在还没建出任务时才失败，失败才会落到方法 2；等待与读结果由批处理统一负责，不重复执行。
-- **一分钟没结束就把控制权交回来。** 任务不取消——用户要的那件事还在跑，只是这次不再等它。
+- **为什么绕道任务计划程序。** 批处理没有 CreateProcessAsUser，`runas` 动词也只到管理员一级。要在纯批处理里碰到 SYSTEM，唯一的桥是任务计划程序。
+- **只申请交互式令牌，明确写死。** 登录类型决定窗口落在哪个会话：`Interactive` 跑在已登录的会话里，cmd 会出现在用户眼前的桌面上；`ServiceAccount` 跑在会话 0，那里没有桌面，窗口存在但永远看不见。所以方法 1 写 `-LogonType Interactive`、方法 2 加 `/it`，拿不到就诚实地失败，不悄悄退到会话 0 去开一个没人看得见的窗口。
+- **动作只有 `cmd.exe /k` 一条。** 没有 runner、没有输出重定向、没有等待：窗口是开给人的，起来就交回菜单，和用户自己开的控制台一样。`/k` 让它留在那儿。
+- **工作目录跟着走。** 方法 1 用 `-WorkingDirectory`；方法 2 写一个两行的 launcher（`cd /d` 再 `cmd /k`），因为 `schtasks` 没有设置工作目录的开关。
+- **XP 不加 `/it`。** XP 没有会话隔离，SYSTEM 窗口本来就在同一个会话里；`/it` 在那儿只会变成"用户登录才运行"，而 SYSTEM 永远不算登录。
 - **必须先是管理员。** 创建 SYSTEM 任务本身就是管理员动作，所以这个入口在未提权的工具箱里直接提示先提权，不弹 UAC。
 
 **TrustedInstaller 入口已移除。** 它本质是复制 `TrustedInstaller.exe` 的进程令牌，没有任何批处理实现路径；保留菜单项只能得到一个永远点不亮的入口。
@@ -401,8 +400,8 @@ tools\run_test.bat
 - **XP 上没有彩色界面**，也没有方向键导航。这是 cmd 本身的能力边界，不是可以靠代码绕过的。
 - **睡眠可能变成休眠**：详见"电源管理的四个约定"第 3 条。这是去掉 PowerShell 后的代价，已通过界面提示与独立休眠入口缓解。
 - 每按一次方向键会启动一次 PowerShell 读取按键，单次开销约 0.1–0.2 秒。想彻底避免这个开销，可设置 `IT_KEYMODE_FORCE=choice` 改用单键直选。
-- **SYSTEM 窗口要先过登录类型这一关。** 方法 1 优先用 `Interactive`（交互式令牌），任务跑在当前登录会话里，命令打开的窗口会真的出现；该模式被拒绝时（没人登录、策略禁止）退到 `ServiceAccount`，任务落进会话 0，命令照跑、输出照回，但窗口看不见。方法 2 只有 `ServiceAccount` 这一种，所以老系统上不要指望 SYSTEM 窗口。
-- **提权重写已完成。** 管理员控制台、管理员执行命令、SYSTEM 执行三个入口都可用，各自 PowerShell 优先、退路兜底；结束进程、防火墙、关机重启、启用休眠、一键蓝屏等管理动作随之恢复。
+- **SYSTEM 窗口只走交互式令牌。** 两个方法都明确申请 `Interactive`（方法 1 `-LogonType`，方法 2 `/it`）；本机没人登录、或有策略禁止交互式 SYSTEM 任务时，入口直接报失败，而不是退到会话 0 开一个看不见的窗口。
+- **提权重写已完成。** 管理员控制台、管理员执行命令、SYSTEM 命令提示符三个入口都可用，各自 PowerShell 优先、退路兜底；结束进程、防火墙、关机重启、启用休眠、一键蓝屏等管理动作随之恢复。
 - **管理员命令不回显实时输出。** `:RunElevated` 拿到的是命令结束后的一次性结果，不是逐行的实时流；需要一边看一边敲请用管理员控制台。命令超过一分钟没结束就先交回控制权，结果稍后可自行查看。
 - **管理员控制台的两种失败不会重试。** 用户关掉 UAC 提示（1223）后链会停下，不会换 VBS 再弹一次；只有"这个方法用不了"才会落到下一个。XP 没有 UAC，`ShellExecute "runas"` 不存在，非管理员账户上这个入口会失败——XP 上管理员组本身就是最高权限，不需要它。
 - 端口探测、批量重命名为占位功能，待实现。
