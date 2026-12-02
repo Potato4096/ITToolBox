@@ -21,7 +21,7 @@ rem ================================================================
 set "IT_MENU_TITLE=%L_AD_TITLE%"
 set "IT_MENU_HINT=%L_AD_HINT%"
 
-set "IT_MENU_COUNT=4"
+set "IT_MENU_COUNT=5"
 
 set "IT_MENU_1_NAME=%L_AD_1N%"
 set "IT_MENU_1_DESC=%L_AD_1D%"
@@ -29,10 +29,12 @@ set "IT_MENU_2_NAME=%L_AD_2N%"
 set "IT_MENU_2_DESC=%L_AD_2D%"
 set "IT_MENU_3_NAME=%L_AD_3N%"
 set "IT_MENU_3_DESC=%L_AD_3D%"
-set "IT_MENU_4_NAME=%L_MAIN%"
-set "IT_MENU_4_KEY=B"
-set "IT_MENU_4_GROUP=1"
-set "IT_MENU_4_DESC="
+set "IT_MENU_4_NAME=%L_AD_4N%"
+set "IT_MENU_4_DESC=%L_AD_4D%"
+set "IT_MENU_5_NAME=%L_MAIN%"
+set "IT_MENU_5_KEY=B"
+set "IT_MENU_5_GROUP=1"
+set "IT_MENU_5_DESC="
 
 if not defined IT_NT5 call "%IT_LIB%\os.bat" :Init
 call "%IT_LIB%\env.bat" :Init
@@ -42,7 +44,7 @@ call "%IT_LIB%\env.bat" :Probe
 call "%IT_LIB%\menu.bat" :Run
 if /i "%IT_MENU_RESULT%"=="BACK" goto :EOF
 set "S=%IT_MENU_SEL%"
-if "%S%"=="4" goto :EOF
+if "%S%"=="5" goto :EOF
 goto :ACT_%S%
 
 rem ================================================================ 1
@@ -87,6 +89,24 @@ rem ================================================================ 3
 :ACT_3
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_3N%"
 echo.
+echo   %C_DESC%%L_AD_3D%%C_RST%
+echo.
+call "%IT_LIB%\elevate.bat" :RunAsSystemDesk
+rem 3 before 2, same "N or more" rule as 1223 above: a folder with a space
+rem is a more specific answer than "no shell here", and the generic test
+rem would swallow it.
+if errorlevel 3 goto :Space
+if errorlevel 2 goto :NoPs
+if errorlevel 1 goto :Fail
+echo.
+echo   %C_OK%%L_AD_DESK_OK%%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+rem ================================================================ 4
+:ACT_4
+call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_4N%"
+echo.
 echo   %C_NAME%%L_AD_E_OS%%C_RST%
 echo     Windows %IT_OS_NAME%  (%IT_OS_VER% ^| %IT_OS_MAJOR%.%IT_OS_MINOR%.%IT_OS_BUILD%)
 echo.
@@ -117,6 +137,18 @@ goto :Main
 :Fail
 echo.
 echo   %C_ERR%%L_AD_FAIL%%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:NoPs
+echo.
+echo   %C_ERR%%L_AD_NOPS%%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:Space
+echo.
+echo   %C_ERR%%L_AD_PATHSPACE%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
