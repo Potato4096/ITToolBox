@@ -11,7 +11,9 @@ rem  without touching this file's structure: only the TrustedInstaller
 rem  entry left, because it lived entirely inside the removed engines.
 rem
 rem  Return codes used by the entrants:
-rem    0 opened   1 failed or cancelled   2 not available here
+rem    0 opened   1 failed   2 not available here   1223 the user cancelled
+rem 1223 is handled first and separately: a dismissed prompt is not a
+rem machine that cannot elevate, it is an answer.
 rem
 rem  Must stay pure ASCII: see the encoding note in ITToolBox.bat.
 rem ================================================================
@@ -63,13 +65,21 @@ rem ================================================================ 2
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_2N%"
 echo.
 echo   %C_DESC%%L_AD_2D%%C_RST%
+if not defined IT_ADV_CWD set "IT_ADV_CWD=%CD%"
 echo.
-echo   %C_WARN%%L_AD_SYS_WARN%%C_RST%
+echo   %C_NAME%%L_AD_CMD_DIR%%C_RST% %IT_ADV_CWD%
+echo   %C_DESC%%L_AD_CMD_TIP%%C_RST%
+echo.
+set "IT_L_CMD="
+set /p "IT_L_CMD=  > "
+if not defined IT_L_CMD set "IT_L_CMD=whoami /user"
+set "IT_ELEV_CMD=%IT_L_CMD%"
 echo.
 call "%IT_LIB%\elevate.bat" :RunAsSystem
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
-echo   %C_OK%%L_AD_OPEN%%C_RST%
+echo.
+echo   %C_OK%%L_AD_DONE%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
