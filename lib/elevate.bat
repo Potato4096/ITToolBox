@@ -12,17 +12,20 @@ rem    call elevate.bat :Relabel        refresh the labels after a language swit
 rem    call elevate.bat :RunElevated    run IT_ELEV_CMD as administrator
 rem    call elevate.bat :RunAsAdmin     open an administrator console
 rem    call elevate.bat :RunAsSystem    run IT_ELEV_CMD as SYSTEM
-rem    call elevate.bat :RunAsSystemDesk  open a SYSTEM console on this desktop
 rem
 rem  Return codes the callers already handle:
-rem    0 done   1 failed   2 not available here   3 path has a space
-rem    1223 UAC cancelled
+rem    0 done   1 failed   2 not available here   1223 UAC cancelled
 rem
 rem  Rebuild state - filled in one entry at a time, modules never change:
 rem    :RunAsAdmin        built   cmd runas  ->  elevate-admin.vbs
 rem    :RunAsSystem       built   cmd schtasks  ->  elevate-system.vbs
-rem    :RunAsSystemDesk   built   :RunAsSystem + elevate-desktop.ps1
 rem    :RunElevated       not built yet
+rem
+rem  Three entries, not four. There is no "SYSTEM console on the desktop"
+rem  entry here any more: that one needed no jump of its own, it only had to
+rem  put a different command into IT_ELEV_CMD and call :RunAsSystem, so it
+rem  belongs where the command is chosen - modules\admin.bat - and not in the
+rem  layer that owns the jump.
 rem
 rem  Why the administrator jump is two methods, in this order:
 rem
@@ -72,7 +75,6 @@ if /i "%~1"==":Relabel"     goto :Relabel
 if /i "%~1"==":RunElevated" goto :NotBuilt
 if /i "%~1"==":RunAsAdmin"  goto :RunAsAdmin
 if /i "%~1"==":RunAsSystem" goto :RunAsSystem
-if /i "%~1"==":RunAsSystemDesk" goto :RunAsSystemDesk
 exit /b 0
 
 rem ------------------------------------------------------------ permission
@@ -194,9 +196,9 @@ rem   method 2   elevate-system.vbs            WSH retries the same call
 rem
 rem Two methods, not three: there used to be a third one built on the
 rem scheduled-task cmdlets, and it went with the rest of the PowerShell
-rem surface here. It bought one thing - an action that never passes through
-rem schtasks parsing - and the entry that needs that (a console on the
-rem desktop) now has its own script instead of borrowing this chain.
+rem surface here. The one thing it bought - an action that never passes
+rem through schtasks parsing - is not worth a route of its own; the entry
+rem that cares (a console on the desktop) shortens its own command instead.
 rem
 rem The action handed to the scheduler is the command itself, not a runner
 rem written next to it first. /tr takes one command line, so this entry
@@ -312,53 +314,6 @@ echo   [dry-run] action="%IT_SYS_TR%"
 echo   [dry-run] cwd="%IT_ADV_CWD%"
 echo   [dry-run] user-admin=%IT_ADMIN%
 endlocal
-exit /b 0
-
-rem ------------------------------------------------------------ SYSTEM desktop
-rem The other use of the same bridge. A task hands out the SYSTEM token but
-rem runs it in session 0, where no screen is attached - so "run a command
-rem as SYSTEM" is all it can do on its own. Getting a console somebody can
-rem type in means moving a copy of that token onto the user's session, which
-rem is not something batch can express; lib\elevate-desktop.ps1 does it with
-rem WTSEnumerateSessions, DuplicateTokenEx, SetTokenInformation and
-rem CreateProcessAsUser.
-rem
-rem This entry adds nothing to the chain: it fills IT_ELEV_CMD with the one
-rem command that starts the script and hands the rest to :RunAsSystem, so the
-rem task, the wait, the output and the cleanup are all the same code. The
-rem script prints one line and leaves, so the wait ends as it always does -
-rem the console appears on the desktop a moment later, outside this window's
-rem reach.
-rem
-rem Two answers are worth telling apart for the caller:
-rem   2   no PowerShell here, the script cannot run at all
-rem   3   the folder has a space in it, and the action line cannot quote
-:RunAsSystemDesk
-call :Need
-call :DeskPrep
-if "%IT_DESK_RC%"=="1" exit /b 2
-if "%IT_DESK_RC%"=="2" exit /b 3
-set "IT_ELEV_CMD=%IT_DESK_PS%"
-call :RunAsSystem
-exit /b %errorlevel%
-
-rem The command, built so the action line stays quoteless (see :SysLine): the
-rem script is handed over by its short name, and if even that keeps a space
-rem there is no way to pass it and the caller is told so. Nothing is written
-rem here - the script is part of the project, not a file made per run.
-:DeskPrep
-set "IT_DESK_RC=0"
-set "IT_DESK_PS="
-set "IT_DESK_FILE=%~dp0elevate-desktop.ps1"
-for %%A in ("%IT_DESK_FILE%") do set "IT_DESK_SHORT=%%~sA"
-if not defined IT_DESK_SHORT set "IT_DESK_SHORT=%IT_DESK_FILE%"
-set "IT_DESK_PS=%IT_ENV_PSX% -NoProfile -ExecutionPolicy Bypass -File %IT_DESK_SHORT%"
-
-if "%IT_ELEV_DRYRUN%"=="1" exit /b 0
-if not "%IT_ENV_PS%"=="1" (set "IT_DESK_RC=1" & exit /b 0)
-if not exist "%IT_DESK_FILE%" (set "IT_DESK_RC=1" & exit /b 0)
-if not "%IT_DESK_SHORT%"=="%IT_DESK_SHORT: =%" set "IT_DESK_RC=2"
-if not "%IT_ENV_PSX%"=="%IT_ENV_PSX: =%" set "IT_DESK_RC=2"
 exit /b 0
 
 rem ------------------------------------------------------------ admin helpers

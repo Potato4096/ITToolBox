@@ -91,12 +91,27 @@ call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_3N%"
 echo.
 echo   %C_DESC%%L_AD_3D%%C_RST%
 echo.
-call "%IT_LIB%\elevate.bat" :RunAsSystemDesk
-rem 3 before 2, same "N or more" rule as 1223 above: a folder with a space
-rem is a more specific answer than "no shell here", and the generic test
-rem would swallow it.
-if errorlevel 3 goto :Space
-if errorlevel 2 goto :NoPs
+rem A console as SYSTEM on this desktop: the same jump as entry 2, and the
+rem only thing that differs is the command. A task hands out the SYSTEM
+rem token but runs it in session 0, where nothing has a screen, so the
+rem command is a script that moves a copy of that token onto the user's
+rem session - lib\elevate-desktop.ps1, part of the project.
+rem
+rem Short name on purpose: the action line cannot carry a double quote (see
+rem :SysLine in lib\elevate.bat) and the project folder is free to have a
+rem space in it. If even the short name keeps one, the command cannot be
+rem handed over at all - a different answer from "no PowerShell here".
+set "IT_DESK_FILE=%IT_LIB%\elevate-desktop.ps1"
+set "IT_DESK_SHORT="
+for %%A in ("%IT_DESK_FILE%") do set "IT_DESK_SHORT=%%~sA"
+if not defined IT_DESK_SHORT set "IT_DESK_SHORT=%IT_DESK_FILE%"
+if not "%IT_ENV_PS%"=="1" goto :NoPs
+if not exist "%IT_DESK_FILE%" goto :NoPs
+if not "%IT_DESK_SHORT%"=="%IT_DESK_SHORT: =%" goto :Space
+if not "%IT_ENV_PSX%"=="%IT_ENV_PSX: =%" goto :Space
+set "IT_ELEV_CMD=%IT_ENV_PSX% -NoProfile -ExecutionPolicy Bypass -File %IT_DESK_SHORT%"
+call "%IT_LIB%\elevate.bat" :RunAsSystem
+if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo.
 echo   %C_OK%%L_AD_DESK_OK%%C_RST%

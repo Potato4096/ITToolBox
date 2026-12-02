@@ -29,8 +29,10 @@
 #  Output: one line for the human watching the toolbox window. Exit 0
 #  when a process was created, 1 when anything refused.
 #
-#  Called by lib\elevate.bat :RunAsSystemDesk, which registers the task
-#  and starts it. This file only ever runs as SYSTEM, never as the user.
+#  Called by modules\admin.bat entry 3, which puts this command line into
+#  IT_ELEV_CMD and hands it to lib\elevate.bat :RunAsSystem - the task, the
+#  wait, the output and the cleanup are that entry's, not this file's. This
+#  file only ever runs as SYSTEM, never as the user.
 #
 #  Encoding: pure ASCII, same rule as every other script here.
 # ================================================================
