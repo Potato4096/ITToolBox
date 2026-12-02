@@ -237,12 +237,19 @@ if not "%IT_ADMIN%"=="1" goto :SysElevate
 rem No scheduler, no SYSTEM: this machine cannot do it at all.
 if not defined IT_SYS_SCHT set "IT_SYS_SCHT=%SystemRoot%\System32\schtasks.exe"
 if not exist "%IT_SYS_SCHT%" exit /b 2
-if not defined IT_SYS_TR exit /b 1
 
 rem Start from nothing: a task left over from an earlier run still holds its
 rem definition, and a result file left over would be read as this run's
-rem answer - the one mistake this wait can make and never notice.
+rem answer - the one mistake this wait can make and never notice. This has to
+rem run before the runner is written, not after: the runner is one of the
+rem things this cleans.
 call :SysClean
+
+rem The action line may be too long for /tr. This is the last moment the
+rem decision can be made - the command and its working directory are known,
+rem and the rights to write the runner exist only past the check above.
+if %IT_SYS_LEN% GTR %IT_SYS_MAX% call :SysRunner
+if not defined IT_SYS_TR exit /b 1
 
 rem ---- method 1: schtasks, plain cmd
 rem /sc once with /st 00:00 is a task that never fires on its own - /run
@@ -253,9 +260,14 @@ rem
 rem /f first: it replaces a leftover definition, and only Vista and later
 rem have it. XP answers "already exists" instead - the delete in :SysClean
 rem has just made sure it does not, so the bare form is the fallback there.
-call "%IT_SYS_SCHT%" /create /tn "%IT_SYS_TASK%" /tr "%IT_SYS_TR%" /sc once /st 00:00 /ru SYSTEM /f >nul 2>&1
+rem
+rem The scheduler keeps its complaint in a file instead of dropping it in the
+rem bin: when both forms are refused the text it wrote is the only thing that
+rem says why, and "SYSTEM stopped working" is not an answer anybody can act
+rem on.
+call "%IT_SYS_SCHT%" /create /tn "%IT_SYS_TASK%" /tr "%IT_SYS_TR%" /sc once /st 00:00 /ru SYSTEM /f >"%IT_SYS_ERR%" 2>&1
 if not errorlevel 1 goto :SysStart
-call "%IT_SYS_SCHT%" /create /tn "%IT_SYS_TASK%" /tr "%IT_SYS_TR%" /sc once /st 00:00 /ru SYSTEM >nul 2>&1
+call "%IT_SYS_SCHT%" /create /tn "%IT_SYS_TASK%" /tr "%IT_SYS_TR%" /sc once /st 00:00 /ru SYSTEM >"%IT_SYS_ERR%" 2>&1
 if not errorlevel 1 goto :SysStart
 
 rem ---- method 2: WSH, the same call from another host
@@ -329,6 +341,9 @@ if not "%RC%"=="0" exit /b 1
 exit /b 4
 
 :SysFail
+rem What the scheduler said, before the evidence is cleaned away. Empty or
+rem missing is normal when the failure came from somewhere else.
+if exist "%IT_SYS_ERR%" for %%A in ("%IT_SYS_ERR%") do if not "%%~zA"=="0" type "%IT_SYS_ERR%"
 call :SysClean
 exit /b 1
 
@@ -338,6 +353,8 @@ echo   [dry-run] system command
 echo   [dry-run] chain: schtasks ^> vbs
 echo   [dry-run] task=%IT_SYS_TASK%
 echo   [dry-run] action="%IT_SYS_TR%"
+echo   [dry-run] action-length=%IT_SYS_LEN% of %IT_SYS_MAX%
+if %IT_SYS_LEN% GTR %IT_SYS_MAX% echo   [dry-run] over the /tr limit: would run from %IT_SYS_RUN%
 echo   [dry-run] cwd="%IT_ADV_CWD%"
 echo   [dry-run] user-admin=%IT_ADMIN%
 endlocal
@@ -390,8 +407,18 @@ call :SysDir 2>nul
 if not defined IT_SYS_DIR set "IT_SYS_DIR=%TEMP%"
 set "IT_SYS_OUT=%IT_SYS_DIR%\itb_sys_out.txt"
 set "IT_SYS_RC=%IT_SYS_DIR%\itb_sys_rc.txt"
+set "IT_SYS_ERR=%IT_SYS_DIR%\itb_sys_err.txt"
+rem Only written when the action line would not fit - see :SysRunner. The
+rem short commands this entry is used for never touch it.
+set "IT_SYS_RUN=%IT_SYS_DIR%\itb_sys_run.cmd"
 if not defined IT_SYS_WAIT set "IT_SYS_WAIT=60"
+rem /tr accepts 261 characters and says nothing useful when it is given more:
+rem it just refuses the whole registration, which reads as "SYSTEM does not
+rem work here". Stopping short of the limit leaves room for the value to grow
+rem by a character or two without turning into a mystery failure.
+if not defined IT_SYS_MAX set "IT_SYS_MAX=240"
 call :SysLine
+call :SysLen
 exit /b 0
 
 rem Where the two files go. The probe is one byte: it answers "can I write
@@ -442,6 +469,69 @@ set "IT_SYS_ARGS=/c cd /d %IT_ADV_CWD% & %IT_SYS_CMD% > %IT_SYS_OUT% 2>&1 && (> 
 set "IT_SYS_TR=%ComSpec% %IT_SYS_ARGS%"
 exit /b 0
 
+rem How long the action line came out. Measured by writing it to a file and
+rem asking the file system, not by walking the string in a loop: the value
+rem carries & and brackets, and every way of measuring it inside cmd has to
+rem be told to leave those alone. Delayed expansion is what does the telling -
+rem the value is pasted in after the line has been parsed, so nothing in it
+rem can turn into syntax. The byte count is the character count here, because
+rem a task action is ASCII by the time it reaches the scheduler.
+:SysLen
+set "IT_SYS_LEN=0"
+setlocal EnableDelayedExpansion
+set "_LF=%TEMP%\itb_len.tmp"
+if not defined TEMP set "_LF=%SystemRoot%\Temp\itb_len.tmp"
+set "_LEN=0"
+>"!_LF!" echo(!IT_SYS_TR!
+rem No file, no measurement - and an unmeasured line is assumed to be over
+rem the limit. Guessing "short" here would send a line the scheduler is going
+rem to refuse anyway, and the whole point of this check is to not do that.
+if exist "!_LF!" (for %%A in ("!_LF!") do set "_LEN=%%~zA") else (set "_LEN=9999")
+del /f /q "!_LF!" >nul 2>&1
+endlocal & set "IT_SYS_LEN=%_LEN%"
+exit /b 0
+
+rem The overflow route, and the reason this entry can carry any command at
+rem all: /tr is capped at 261 characters, so a long one - a script launcher
+rem with its arguments, say - cannot travel as an action line no matter how
+rem it is spelled. It goes into a file instead and /tr carries the file,
+rem which is 66 characters whatever the command is.
+rem
+rem The file is the same plan :SysLine builds, written down line by line, so
+rem both routes run the same thing: cd, the command with its output kept,
+rem then the one bit that can be answered without a live process - did it
+rem work. Written with delayed expansion for the same reason as above: the
+rem command keeps its & and brackets.
+rem
+rem Two things this route gets that the direct one cannot: the directory is
+rem quoted, so a folder with a space in it works; and the command is a file
+rem line, so nothing about it has to survive being an argument.
+rem
+rem A failure here leaves IT_SYS_TR unset, which :RunAsSystem reads as "no
+rem plan" and reports as a failed attempt - better than handing the
+rem scheduler a line that is still too long.
+rem
+rem The file is named through its short form for the same reason the desktop
+rem entry shortens its script: this path may be the user's %TEMP%, which is
+rem short enough here but is not guaranteed to stay that way on a machine
+rem with a long user name. If even the short form keeps a space there is no
+rem spelling /tr can take, so the attempt is abandoned rather than sent.
+:SysRunner
+setlocal EnableDelayedExpansion
+>"!IT_SYS_RUN!" echo @echo off
+>>"!IT_SYS_RUN!" echo cd /d "!IT_ADV_CWD!"
+>>"!IT_SYS_RUN!" echo !IT_SYS_CMD! ^>"!IT_SYS_OUT!" 2^>^&1
+>>"!IT_SYS_RUN!" echo if errorlevel 1 ^(^>"!IT_SYS_RC!" echo 1^) else ^(^>"!IT_SYS_RC!" echo 0^)
+endlocal
+if not exist "%IT_SYS_RUN%" (set "IT_SYS_TR=" & exit /b 0)
+set "IT_SYS_RUNARG="
+for %%A in ("%IT_SYS_RUN%") do set "IT_SYS_RUNARG=%%~sA"
+if not defined IT_SYS_RUNARG set "IT_SYS_RUNARG=%IT_SYS_RUN%"
+if not "%IT_SYS_RUNARG%"=="%IT_SYS_RUNARG: =%" (set "IT_SYS_TR=" & exit /b 0)
+set "IT_SYS_TR=%ComSpec% /c %IT_SYS_RUNARG%"
+call :SysLen
+exit /b 0
+
 rem Deleting the task is also the cheapest way to be sure the next run starts
 rem from nothing. The two files go with it: every run writes new ones, and a
 rem stale one would be read as this run's answer. The runner and the command
@@ -449,7 +539,7 @@ rem file are from the older shape of this entry - deleted if a machine still
 rem has them, harmless if not.
 :SysClean
 if defined IT_SYS_SCHT call "%IT_SYS_SCHT%" /delete /tn "%IT_SYS_TASK%" /f >nul 2>&1
-del /f /q "%IT_SYS_OUT%" "%IT_SYS_RC%" "%IT_SYS_DIR%\itb_sys_run.cmd" "%IT_SYS_DIR%\itb_sys_cmd.cmd" >nul 2>&1
+del /f /q "%IT_SYS_OUT%" "%IT_SYS_RC%" "%IT_SYS_ERR%" "%IT_SYS_RUN%" "%IT_SYS_DIR%\itb_sys_cmd.cmd" >nul 2>&1
 exit /b 0
 
 rem ------------------------------------------------------------ helpers
