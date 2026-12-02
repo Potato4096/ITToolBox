@@ -33,7 +33,7 @@
 ' ================================================================
 Option Explicit
 
-Dim sh, fso, cwd, shellExe, job, arg, rc, err
+Dim sh, fso, cwd, shellExe, job, arg, rc, err, hidden, mode, win
 
 ' CreateObject raises instead of returning Nothing, so the guard has to be
 ' Err.Number and not an Is Nothing test. Both objects ship with WSH itself,
@@ -59,18 +59,30 @@ If Len(shellExe) = 0 Then shellExe = "cmd.exe"
 ' the cd itself), without one it is the bare "cd then prompt" this entrance
 ' has always opened. The path is wrapped once - cmd takes a quoted single
 ' argument to /k as the command to run.
+'
+' IT_ELEV_HIDDEN=1 changes the shape, not the jump: /c instead of /k and a
+' hidden window (the last ShellExecute argument is the show state, 0 hides).
+' The SYSTEM route borrows a token that way for three scheduler calls and
+' never puts a window on screen the user did not ask for.
 job = sh.Environment("PROCESS")("IT_ELEV_CONS")
+hidden = sh.Environment("PROCESS")("IT_ELEV_HIDDEN")
+mode = "/k"
+win = 1
+If hidden = "1" Then
+    mode = "/c"
+    win = 0
+End If
 If Len(job) > 0 Then
-    arg = "/k call """ & job & """"
+    arg = mode & " call """ & job & """"
 Else
-    arg = "/k cd /d """ & cwd & """"
+    arg = mode & " cd /d """ & cwd & """"
 End If
 
 rc = 0
 On Error Resume Next
 ' /k keeps the prompt open after the cd, which is the whole point
 ' of this entry: a console the user can go on typing in.
-sh.ShellExecute shellExe, arg, cwd, "runas", 1
+sh.ShellExecute shellExe, arg, cwd, "runas", win
 If Err.Number <> 0 Then
     err = Err.Number
     Err.Clear

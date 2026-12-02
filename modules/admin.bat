@@ -87,7 +87,6 @@ rem 1223 first, then 4, then the ordinary failures: "if errorlevel N" means
 rem "N or more", so each of the specific answers has to be caught before the
 rem generic one below it can swallow it.
 if errorlevel 1223 goto :Cancel
-if errorlevel 4 goto :Elsewhere
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo.
@@ -108,22 +107,16 @@ rem token but runs it in session 0, where nothing has a screen, so the
 rem command is a script that moves a copy of that token onto the user's
 rem session - lib\elevate-desktop.ps1, part of the project.
 rem
-rem Short name on purpose: the action line cannot carry a double quote (see
-rem :SysLine in lib\elevate.bat) and the project folder is free to have a
-rem space in it. If even the short name keeps one, the command cannot be
-rem handed over at all - a different answer from "no PowerShell here".
+rem Both paths are quoted: the command travels as one line inside the
+rem runner file, where a quote costs nothing. Nothing here has to survive
+rem /tr's parse any more, so a project folder with a space in it is not a
+rem case to refuse - it just works.
 set "IT_DESK_FILE=%IT_LIB%\elevate-desktop.ps1"
-set "IT_DESK_SHORT="
-for %%A in ("%IT_DESK_FILE%") do set "IT_DESK_SHORT=%%~sA"
-if not defined IT_DESK_SHORT set "IT_DESK_SHORT=%IT_DESK_FILE%"
 if not "%IT_ENV_PS%"=="1" goto :NoPs
 if not exist "%IT_DESK_FILE%" goto :NoPs
-if not "%IT_DESK_SHORT%"=="%IT_DESK_SHORT: =%" goto :Space
-if not "%IT_ENV_PSX%"=="%IT_ENV_PSX: =%" goto :Space
-set "IT_ELEV_CMD=%IT_ENV_PSX% -NoProfile -ExecutionPolicy Bypass -File %IT_DESK_SHORT%"
+set "IT_ELEV_CMD="%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%IT_DESK_FILE%""
 call "%IT_LIB%\elevate.bat" :RunAsSystem
 if errorlevel 1223 goto :Cancel
-if errorlevel 4 goto :Elsewhere
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo.
@@ -171,21 +164,6 @@ goto :Main
 :NoPs
 echo.
 echo   %C_ERR%%L_AD_NOPS%%C_RST%
-call "%IT_LIB%\core.bat" :Wait
-goto :Main
-
-rem Not done, not failed: an administrator window was needed, was opened, and
-rem is standing on this same section. Calling it done would be a lie, and
-rem calling it a failure would send the user looking for a fault.
-:Elsewhere
-echo.
-echo   %C_WARN%%L_AD_ELSEWHERE%%C_RST%
-call "%IT_LIB%\core.bat" :Wait
-goto :Main
-
-:Space
-echo.
-echo   %C_ERR%%L_AD_PATHSPACE%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 

@@ -15,8 +15,12 @@ rem    call elevate.bat :RunAsSystem    run IT_ELEV_CMD as SYSTEM
 rem
 rem  Return codes the callers already handle:
 rem    0 done   1 failed   2 not available here   1223 UAC cancelled
-rem    4 going on in the administrator window - not a failure, and only
-rem      :RunAsSystem answers it, when it had to ask for a token itself
+rem
+rem  There is no "go on in the other window" answer any more. :RunAsSystem
+rem  used to send the user to an administrator console when it needed a
+rem  token; now it borrows the token itself, runs what it needs to run, and
+rem  finishes in the window it was called from. Nobody is asked to repeat a
+rem  step, and no window appears that the user did not ask for.
 rem
 rem  Rebuild state - filled in one entry at a time, modules never change:
 rem    :RunAsAdmin        built   elevate-admin.ps1  ->  elevate-admin.vbs
@@ -48,6 +52,11 @@ rem  for a host that may still refuse to do the work. Only one answer stops
 rem  the chain: 1223, the user closed the prompt, and asking again through
 rem  the other route would re-open what they have just dismissed.
 rem
+rem  Both routes also understand IT_ELEV_HIDDEN=1: /c instead of /k, and a
+rem  window that never appears. That is not a third method, it is a shape -
+rem  the SYSTEM entry sets it when it borrows a token for three scheduler
+rem  calls and has no reason to put a console on screen at all.
+rem
 rem  XP and 2003 have no UAC, so the ps1 route answers 3 ("not usable
 rem  here") instead of failing, and the chain falls through to vbs, whose
 rem  verb is the old logon dialog on those systems.
@@ -59,6 +68,7 @@ rem    IT_ELEVATE_FAKE_ADMIN=1  answer "already elevated" without probing
 rem    IT_ELEV_PSX=<path>   use that file instead of powershell.exe
 rem    IT_ELEV_CS=<path>    use that file instead of cscript.exe
 rem    IT_SYS_WAIT=<passes> how many seconds to wait for a SYSTEM result
+rem    IT_ELEV_HIDDEN=1     start the elevated shell hidden, and with /c
 rem  The path overrides exist so a chain can be driven end to end without a
 rem  real prompt or a real scheduler: point them at stubs that record the
 rem  call and choose an exit code.
@@ -200,20 +210,21 @@ rem
 rem Two methods, not three: there used to be a third one built on the
 rem scheduled-task cmdlets, and it went with the rest of the PowerShell
 rem surface here. The one thing it bought - an action that never passes
-rem through schtasks parsing - is not worth a route of its own; the entry
-rem that cares (a console on the desktop) shortens its own command instead.
+rem through schtasks parsing - is now bought by the runner file below, for
+rem every command and not just the long ones, so it is still not a route of
+rem its own.
 rem
-rem The action handed to the scheduler is the command itself, not a runner
-rem written next to it first. /tr takes one command line, so this entry
-rem builds exactly that and passes it: nothing is generated on the way, so
-rem nothing can be left behind, and the task list shows what was asked for.
+rem The action handed to the scheduler is always a runner file, never the
+rem command itself. One path, not two: /tr accepts 261 characters and refuses
+rem the whole registration past that without saying anything useful, so a
+rem command of any length has to travel the same way - the command goes into
+rem a file next to the result files and /tr carries the file.
 rem
-rem One thing follows from /tr taking a single string with no quoting of its
-rem own: the line must not contain a double quote. That is why the working
-rem directory goes in unquoted and why the two files the result comes back
-rem through sit somewhere without a space - see :SysLine. A command with a
-rem space in its directory still runs, just from the directory the scheduler
-rem picks, which for a maintenance command is the same folder anyway.
+rem It costs one small file per run, and it buys three things the direct
+rem form could not have: the length limit stops being a case to think about,
+rem the working directory can be quoted so a folder with a space in it works,
+rem and the command is a line in a file instead of an argument that has to
+rem survive the scheduler's parse. See :SysRunner.
 rem
 rem Nothing here is tied to a session. The task is registered to run whether
 rem or not anybody is logged on, so the command runs wherever the scheduler
@@ -226,15 +237,16 @@ rem tree, so there is no handle to wait on, and the exit code has to be
 rem written down by the command itself.
 rem
 rem An administrator token is required - registering a SYSTEM task is itself
-rem an administrative act - and this entry asks for one on its own rather
-rem than telling the user to go and open a console (see :SysElevate).
+rem an administrative act - and this entry borrows one on its own rather than
+rem telling the user to go and open a console (see :SysBorrow).
 :RunAsSystem
 call :Need
 call :SysPrep
 if "%IT_ELEV_DRYRUN%"=="1" goto :SysDry
-if not "%IT_ADMIN%"=="1" goto :SysElevate
 
-rem No scheduler, no SYSTEM: this machine cannot do it at all.
+rem No scheduler, no SYSTEM: this machine cannot do it at all. Checked for
+rem every route, including the borrowed one - its job file names the same
+rem binary.
 if not defined IT_SYS_SCHT set "IT_SYS_SCHT=%SystemRoot%\System32\schtasks.exe"
 if not exist "%IT_SYS_SCHT%" exit /b 2
 
@@ -245,11 +257,15 @@ rem run before the runner is written, not after: the runner is one of the
 rem things this cleans.
 call :SysClean
 
-rem The action line may be too long for /tr. This is the last moment the
-rem decision can be made - the command and its working directory are known,
-rem and the rights to write the runner exist only past the check above.
-if %IT_SYS_LEN% GTR %IT_SYS_MAX% call :SysRunner
+rem Always the same route, whatever the command is: write it down, hand the
+rem scheduler the file. No length check to get wrong, no second shape to
+rem keep working.
+call :SysRunner
 if not defined IT_SYS_TR exit /b 1
+
+rem Past this point the scheduler is the only thing left to talk to, and it
+rem wants an administrator token. Without one, borrow it and come back.
+if not "%IT_ADMIN%"=="1" goto :SysBorrow
 
 rem ---- method 1: schtasks, plain cmd
 rem /sc once with /st 00:00 is a task that never fires on its own - /run
@@ -313,32 +329,102 @@ echo   %C_WARN%%L_AD_SYS_SLOW%%C_RST%
 exit /b 0
 
 rem Registering a SYSTEM task is an administrative act, so a standard user
-rem cannot get any further here. Getting an administrator token is the
-rem console entry's job, and there is no reason to make the user walk back
-rem to the menu and open it by hand: this entry asks for it itself, and the
-rem new window comes up on the advanced section, where the action is.
+rem cannot reach the scheduler at all. What is missing is not a console -
+rem nobody is going to type in it - it is one command run with an
+rem administrator token. So this entry borrows a token for exactly that,
+rem and opens no window of its own.
 rem
-rem The command does not travel with it. Carrying it across would mean
-rem writing it into a file the new shell then re-parses, and every % in it
-rem would be expanded a second time - a command that says %errorlevel% or
-rem %TEMP% on purpose would arrive meaning something else. Running it again
-rem in the window that has the rights is the honest trade, and the page
-rem says so.
+rem The three scheduler calls are written into a job file and the job is
+rem started elevated with the window hidden (see :SysJob). The borrowing
+rem process then waits for the answer in a file, because a hidden process
+rem has no other way to say anything:
 rem
-rem 4 is the answer for "go on in the other window". It is not a failure,
-rem so the page that handles it is not the failure page; the caller has to
-rem test it before 2, because "if errorlevel" means "or more".
-:SysElevate
-for %%A in ("%~dp0..\ITToolBox.bat") do set "IT_ELEV_SELF=%%~fA"
-rem No entry script, no window worth opening: the console would come up on a
-rem command that does not exist, which looks like a broken toolbox.
-if not defined IT_ELEV_SELF exit /b 1
-set "IT_ELEV_JOB="%IT_ELEV_SELF%" --admin"
+rem   itb_sys_ready.txt   0 = task registered and started, 1 = it was not
+rem   itb_sys_err.txt     whatever the scheduler said about it
+rem
+rem After that the wait for the result runs here, in the window the user is
+rem already looking at. There is nothing to hand over and nothing to do
+rem twice: one click, one prompt, one console at the end - the SYSTEM one.
+rem
+rem The elevation is the console entry's chain with IT_ELEV_HIDDEN=1, which
+rem tells both hosts to stay out of sight. Only 1223 comes back from it as a
+rem separate answer: the user dismissed the prompt, and no further route
+rem should ask again.
+rem
+rem One thing can go wrong here that the visible route could not: the two
+rem sides must agree on the directory. They do, because every path this job
+rem carries is absolute - the elevated process never probes for one.
+:SysBorrow
+call :SysJob
+if not exist "%IT_SYS_OPFILE%" exit /b 1
+set "IT_ELEV_HIDDEN=1"
+set "IT_ELEV_JOBFILE=%IT_SYS_OPFILE%"
 call :RunAsAdmin
 set "RC=%errorlevel%"
+set "IT_ELEV_HIDDEN="
+set "IT_ELEV_JOBFILE="
 if "%RC%"=="1223" exit /b 1223
 if not "%RC%"=="0" exit /b 1
-exit /b 4
+call :SysHear
+if errorlevel 1 exit /b 1
+rem Registered and running: the rest of the work happens here, in this same
+rem window. :SysStart is the step the borrowed job has just done, so the
+rem wait below is where both routes meet.
+goto :SysWait
+
+rem Wait for the hidden process to say whether the task is running. Thirty
+rem passes of one second: registering a task is a single scheduler call, and
+rem anything slower than half a minute is not a slow scheduler but a prompt
+rem nobody answered.
+rem
+rem The answer is one character, read the same way the result file is read:
+rem a hand-edited task could leave a space in it, nothing else matters.
+:SysHear
+set /a IT_SYS_N=0
+:SysHearLoop
+if exist "%IT_SYS_READY%" goto :SysHearRead
+set /a IT_SYS_N+=1
+if %IT_SYS_N% GEQ 30 goto :SysFail
+ping -n 2 127.0.0.1 >nul 2>&1
+goto :SysHearLoop
+
+:SysHearRead
+set "IT_SYS_OK="
+set /p "IT_SYS_OK="<"%IT_SYS_READY%"
+set "IT_SYS_OK=%IT_SYS_OK: =%"
+if not "%IT_SYS_OK%"=="0" goto :SysFail
+exit /b 0
+
+rem The job the hidden window runs: exactly the three calls this entry would
+rem have made itself, in the same order, with the same two-attempt shape.
+rem Everything in it is an absolute path - the process reading it never has
+rem to work out where it is standing.
+rem
+rem Written with delayed expansion so the task line and the paths land as
+rem text; the > in front of each redirect is escaped, because here it is a
+rem character being written and not a redirect of this line. What the file
+rem ends up holding is what :SysStart does below, one statement per line.
+rem
+rem A failure to write leaves no job file, which :SysBorrow reads as "nothing
+rem to run" and reports as a failed attempt.
+:SysJob
+setlocal EnableDelayedExpansion
+set "_OP=!IT_SYS_OPFILE!"
+>"!_OP!" echo @echo off
+>>"!_OP!" echo call "!IT_SYS_SCHT!" /create /tn "!IT_SYS_TASK!" /tr "!IT_SYS_TR!" /sc once /st 00:00 /ru SYSTEM /f ^>"!IT_SYS_ERR!" 2^>^&1
+>>"!_OP!" echo if not errorlevel 1 goto :made
+>>"!_OP!" echo call "!IT_SYS_SCHT!" /create /tn "!IT_SYS_TASK!" /tr "!IT_SYS_TR!" /sc once /st 00:00 /ru SYSTEM 2^>^>"!IT_SYS_ERR!"
+>>"!_OP!" echo if errorlevel 1 goto :no
+>>"!_OP!" echo :made
+>>"!_OP!" echo call "!IT_SYS_SCHT!" /run /tn "!IT_SYS_TASK!" ^>"!IT_SYS_ERR!" 2^>^&1
+>>"!_OP!" echo if errorlevel 1 goto :no
+>>"!_OP!" echo ^>"!IT_SYS_READY!" echo 0
+>>"!_OP!" echo exit /b 0
+>>"!_OP!" echo :no
+>>"!_OP!" echo ^>"!IT_SYS_READY!" echo 1
+>>"!_OP!" echo exit /b 1
+endlocal
+exit /b 0
 
 :SysFail
 rem What the scheduler said, before the evidence is cleaned away. Empty or
@@ -352,10 +438,10 @@ setlocal DisableDelayedExpansion
 echo   [dry-run] system command
 echo   [dry-run] chain: schtasks ^> vbs
 echo   [dry-run] task=%IT_SYS_TASK%
-echo   [dry-run] action="%IT_SYS_TR%"
-echo   [dry-run] action-length=%IT_SYS_LEN% of %IT_SYS_MAX%
-if %IT_SYS_LEN% GTR %IT_SYS_MAX% echo   [dry-run] over the /tr limit: would run from %IT_SYS_RUN%
+echo   [dry-run] action=cmd /c (short name of) %IT_SYS_RUN%
+echo   [dry-run] command=%IT_SYS_CMD%
 echo   [dry-run] cwd="%IT_ADV_CWD%"
+echo   [dry-run] job=%IT_SYS_OPFILE%
 echo   [dry-run] user-admin=%IT_ADMIN%
 endlocal
 exit /b 0
@@ -369,7 +455,16 @@ rem
 rem IT_ELEV_JOB is spent here on purpose. It belongs to the call that set
 rem it, and a leftover value would silently send the next "open a console"
 rem to the advanced section as well.
+rem
+rem A caller that wrote its own job file hands it over through
+rem IT_ELEV_JOBFILE and skips the generation below: the SYSTEM route's job
+rem is three scheduler calls, not a cd plus one command line.
 :AdminJob
+if defined IT_ELEV_JOBFILE if exist "%IT_ELEV_JOBFILE%" (
+    set "IT_ELEV_CONS=%IT_ELEV_JOBFILE%"
+    set "IT_ELEV_JOB="
+    exit /b 0
+)
 set "IT_ELEV_CONS=%TEMP%\itb_admin_job.cmd"
 if not defined TEMP set "IT_ELEV_CONS=%SystemRoot%\Temp\itb_admin_job.cmd"
 if exist "%IT_ELEV_CONS%" del /f /q "%IT_ELEV_CONS%" >nul 2>&1
@@ -399,26 +494,26 @@ rem every method reads the same plan and the wait looks in the same place.
 set "IT_SYS_CMD=%IT_ELEV_CMD%"
 if not defined IT_SYS_CMD set "IT_SYS_CMD=whoami /user"
 set "IT_SYS_TASK=ITToolBox_System"
-rem %SystemRoot%\Temp and not %TEMP%: these two paths end up inside the task
-rem action, where a space is the thing that breaks the parse, and this one
-rem has none on a normal install. SYSTEM can read it, and writing there needs
-rem the administrator token this entry already requires.
+rem %SystemRoot%\Temp and not %TEMP%, though the reason has got smaller: the
+rem paths no longer travel inside the task action, only the runner's short
+rem name does. A folder without a space is still what makes that short name
+rem clean, and this one has none on a normal install. SYSTEM can read it, and
+rem writing there needs the administrator token this entry already requires.
 call :SysDir 2>nul
 if not defined IT_SYS_DIR set "IT_SYS_DIR=%TEMP%"
 set "IT_SYS_OUT=%IT_SYS_DIR%\itb_sys_out.txt"
 set "IT_SYS_RC=%IT_SYS_DIR%\itb_sys_rc.txt"
 set "IT_SYS_ERR=%IT_SYS_DIR%\itb_sys_err.txt"
-rem Only written when the action line would not fit - see :SysRunner. The
-rem short commands this entry is used for never touch it.
+rem The action the scheduler is given: the command written down as a file.
+rem Always, whatever the length - see :SysRunner.
 set "IT_SYS_RUN=%IT_SYS_DIR%\itb_sys_run.cmd"
+rem Two more, both only written when the run has to borrow an administrator
+rem token - see :SysBorrow. The first is the job the elevated process runs
+rem (three scheduler calls), the second is its answer, because a hidden one has
+rem no other way to say anything.
+set "IT_SYS_OPFILE=%IT_SYS_DIR%\itb_sys_op.cmd"
+set "IT_SYS_READY=%IT_SYS_DIR%\itb_sys_ready.txt"
 if not defined IT_SYS_WAIT set "IT_SYS_WAIT=60"
-rem /tr accepts 261 characters and says nothing useful when it is given more:
-rem it just refuses the whole registration, which reads as "SYSTEM does not
-rem work here". Stopping short of the limit leaves room for the value to grow
-rem by a character or two without turning into a mystery failure.
-if not defined IT_SYS_MAX set "IT_SYS_MAX=240"
-call :SysLine
-call :SysLen
 exit /b 0
 
 rem Where the two files go. The probe is one byte: it answers "can I write
@@ -437,85 +532,28 @@ if not exist "%IT_SYS_DIR%\itb_sys_probe.tmp" set "IT_SYS_DIR=%TEMP%"
 if exist "%IT_SYS_DIR%\itb_sys_probe.tmp" del /f /q "%IT_SYS_DIR%\itb_sys_probe.tmp" >nul 2>&1
 exit /b 0
 
-rem The action itself. One line, handed to the scheduler as it stands: move to
-rem the caller's directory, run the command, keep everything it printed, and
-rem write down whether it worked - nobody can wait on a scheduled process, so
-rem the file appearing is the only signal that the work is done.
+rem The action: one file, always. It is the whole plan written down line by
+rem line - move to the caller's directory, run the command keeping what it
+rem printed, then write down whether it worked. Nobody can wait on a
+rem scheduled process, so that file appearing is the only signal that the
+rem work is done, and the exit code has to be written by the command itself.
 rem
-rem Three things hold the line together:
-rem   no quotes  /tr takes one string with nothing to quote with, so neither
-rem              the directory nor the two paths are quoted. Both live
-rem              without a space, which is why :SysPrep chose them
-rem   no !       the exit code would be the natural thing to write, but this
-rem              project runs with delayed expansion on and ! is answered
-rem              before the line is ever handed over - there is no way to
-rem              keep it as text without a setlocal, and a setlocal cannot
-rem              hand a value like this back out either (cmd re-parses the
-rem              line after endlocal, so & in the value escapes). && / ||
-rem              are read when the line runs, so they survive
+rem Why a file rather than the command line: /tr takes one string, capped at
+rem 261 characters, with no quoting of its own. A long command - a script
+rem launcher with its arguments - never fits, and one carrying a quote cannot
+rem be spelled at all. A file has neither problem, so it is the only shape
+rem this entry builds. There is no short form and no length to measure: one
+rem route, so there is nothing that can be in step with nothing.
 rem
-rem The two echoes are bracketed: "echo 0" followed by || would take the
-rem space before it as part of the text, and the file would hold "0 " - an
-rem answer the reader would not recognise. The brackets stay around the echo
-rem only, never around the command, so a command carrying one of its own
-rem cannot end the group early.
+rem The directory is quoted here, so a folder with a space in it works. The
+rem command keeps its & < > as text because the value is pasted in after the
+rem line has been parsed - delayed expansion is what makes that a command
+rem line and not syntax.
 rem
-rem The redirect in front of each echo, not behind it, for the same reason.
-rem
-rem What comes back is 0 or 1, not the command's own code. That is the price
-rem of the line above, and the window still says which of the two it was.
-:SysLine
-set "IT_SYS_ARGS=/c cd /d %IT_ADV_CWD% & %IT_SYS_CMD% > %IT_SYS_OUT% 2>&1 && (> %IT_SYS_RC% echo 0) || (> %IT_SYS_RC% echo 1)"
-set "IT_SYS_TR=%ComSpec% %IT_SYS_ARGS%"
-exit /b 0
-
-rem How long the action line came out. Measured by writing it to a file and
-rem asking the file system, not by walking the string in a loop: the value
-rem carries & and brackets, and every way of measuring it inside cmd has to
-rem be told to leave those alone. Delayed expansion is what does the telling -
-rem the value is pasted in after the line has been parsed, so nothing in it
-rem can turn into syntax. The byte count is the character count here, because
-rem a task action is ASCII by the time it reaches the scheduler.
-:SysLen
-set "IT_SYS_LEN=0"
-setlocal EnableDelayedExpansion
-set "_LF=%TEMP%\itb_len.tmp"
-if not defined TEMP set "_LF=%SystemRoot%\Temp\itb_len.tmp"
-set "_LEN=0"
->"!_LF!" echo(!IT_SYS_TR!
-rem No file, no measurement - and an unmeasured line is assumed to be over
-rem the limit. Guessing "short" here would send a line the scheduler is going
-rem to refuse anyway, and the whole point of this check is to not do that.
-if exist "!_LF!" (for %%A in ("!_LF!") do set "_LEN=%%~zA") else (set "_LEN=9999")
-del /f /q "!_LF!" >nul 2>&1
-endlocal & set "IT_SYS_LEN=%_LEN%"
-exit /b 0
-
-rem The overflow route, and the reason this entry can carry any command at
-rem all: /tr is capped at 261 characters, so a long one - a script launcher
-rem with its arguments, say - cannot travel as an action line no matter how
-rem it is spelled. It goes into a file instead and /tr carries the file,
-rem which is 66 characters whatever the command is.
-rem
-rem The file is the same plan :SysLine builds, written down line by line, so
-rem both routes run the same thing: cd, the command with its output kept,
-rem then the one bit that can be answered without a live process - did it
-rem work. Written with delayed expansion for the same reason as above: the
-rem command keeps its & and brackets.
-rem
-rem Two things this route gets that the direct one cannot: the directory is
-rem quoted, so a folder with a space in it works; and the command is a file
-rem line, so nothing about it has to survive being an argument.
-rem
-rem A failure here leaves IT_SYS_TR unset, which :RunAsSystem reads as "no
-rem plan" and reports as a failed attempt - better than handing the
-rem scheduler a line that is still too long.
-rem
-rem The file is named through its short form for the same reason the desktop
-rem entry shortens its script: this path may be the user's %TEMP%, which is
-rem short enough here but is not guaranteed to stay that way on a machine
-rem with a long user name. If even the short form keeps a space there is no
-rem spelling /tr can take, so the attempt is abandoned rather than sent.
+rem /tr carries the file's short name, which is what keeps the line short
+rem whatever the command is. If even the short name carries a space there is
+rem no spelling /tr can take, so the attempt is abandoned rather than sent:
+rem IT_SYS_TR stays empty and :RunAsSystem reports a failed attempt.
 :SysRunner
 setlocal EnableDelayedExpansion
 >"!IT_SYS_RUN!" echo @echo off
@@ -529,17 +567,16 @@ for %%A in ("%IT_SYS_RUN%") do set "IT_SYS_RUNARG=%%~sA"
 if not defined IT_SYS_RUNARG set "IT_SYS_RUNARG=%IT_SYS_RUN%"
 if not "%IT_SYS_RUNARG%"=="%IT_SYS_RUNARG: =%" (set "IT_SYS_TR=" & exit /b 0)
 set "IT_SYS_TR=%ComSpec% /c %IT_SYS_RUNARG%"
-call :SysLen
 exit /b 0
 
 rem Deleting the task is also the cheapest way to be sure the next run starts
-rem from nothing. The two files go with it: every run writes new ones, and a
-rem stale one would be read as this run's answer. The runner and the command
-rem file are from the older shape of this entry - deleted if a machine still
-rem has them, harmless if not.
+rem from nothing. The files go with it: every run writes new ones, and a
+rem stale one would be read as this run's answer. The job file and its ready
+rem flag belong to :SysBorrow, and they are the two a leftover really would
+rem break: the next run would read a decision that was not about it.
 :SysClean
 if defined IT_SYS_SCHT call "%IT_SYS_SCHT%" /delete /tn "%IT_SYS_TASK%" /f >nul 2>&1
-del /f /q "%IT_SYS_OUT%" "%IT_SYS_RC%" "%IT_SYS_ERR%" "%IT_SYS_RUN%" "%IT_SYS_DIR%\itb_sys_cmd.cmd" >nul 2>&1
+del /f /q "%IT_SYS_OUT%" "%IT_SYS_RC%" "%IT_SYS_ERR%" "%IT_SYS_RUN%" "%IT_SYS_OPFILE%" "%IT_SYS_READY%" >nul 2>&1
 exit /b 0
 
 rem ------------------------------------------------------------ helpers

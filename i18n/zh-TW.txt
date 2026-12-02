@@ -426,15 +426,13 @@ L_AD_FAIL=操作未完成
 L_AD_NOSYS=本機缺少可用的提權元件（PowerShell、指令碼主機或工作排程器被移除或被群組原則停用），此入口無法使用
 L_AD_CMD_DIR=工作目錄
 L_AD_CMD_TIP=輸入要執行的命令，直接按 Enter = whoami /user（確認目前身分）
-L_AD_WILLELEV=目前不是系統管理員：執行時會先開啟系統管理員視窗，命令要在新視窗再輸入一次
+L_AD_WILLELEV=目前不是管理員：執行時會先請求管理員權限（UAC），授權後自動完成
 L_AD_DONE=已執行完成
 L_AD_SYS_NONE=（指令沒有輸出）
 L_AD_SYS_SLOW=已提交，但 60 秒內沒有結果，指令可能還在執行
 L_AD_SYS_CODE=離開碼
-L_AD_ELSEWHERE=已為你開啟系統管理員視窗（並直接進入進階功能），請在新視窗再執行一次
 L_AD_DESK_OK=已提交，SYSTEM 視窗會在目前桌面彈出
 L_AD_NOPS=本機沒有可用的 PowerShell，此入口無法使用
-L_AD_PATHSPACE=程式目錄含空格，命令無法交給工作排程；請把工具箱放到不含空格的目錄
 L_AD_E_OS=系統版本
 L_AD_E_ME=目前權限
 L_AD_E_PS=PowerShell

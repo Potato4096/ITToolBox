@@ -50,7 +50,7 @@ if "%IT_ROOT:~-1%"=="\" set "IT_ROOT=%IT_ROOT:~0,-1%"
 set "IT_LIB=%IT_ROOT%\lib"
 set "IT_MOD=%IT_ROOT%\modules"
 set "IT_DATA=%IT_ROOT%\data"
-set "IT_VERSION=0.9.12"
+set "IT_VERSION=0.9.14"
 
 rem ---------------- OS version ----------------
 rem Must run before core.bat: colour support depends on the OS version.
@@ -75,15 +75,6 @@ rem Only the fact is probed here; the visible labels are refreshed in the
 rem menu loop, so they always match the language pack in force.
 call "%IT_LIB%\elevate.bat" :CheckAdmin
 
-rem ---------------- optional start-up switch ----------------
-rem --admin is set by lib\elevate.bat when it had to open a new window to
-rem get an administrator token: the point of that window is the advanced
-rem section, so the menu is skipped once and the section opens directly.
-rem Exactly one switch is understood. Anything else is ignored, and a real
-rem argument parser is not worth building for one caller.
-set "IT_BOOT_ADMIN=0"
-if /i "%~1"=="--admin" set "IT_BOOT_ADMIN=1"
-
 rem ---------------- main menu loop ----------------
 :MainMenu
 call "%IT_LIB%\registry.bat" :Load
@@ -92,10 +83,6 @@ set "IT_MENU_TITLE=%L_MENU_TITLE%"
 set "IT_MENU_HINT=%L_MENU_HINT%"
 set "IT_MENU_G2_TITLE=%L_MENU_G2%"
 set "IT_MENU_MAIN=1"
-
-rem Straight into the advanced section, once. It returns here like any
-rem other module, and the flag is spent so the menu behaves normally after.
-if "%IT_BOOT_ADMIN%"=="1" goto :BootAdmin
 
 :MenuLoop
 call "%IT_LIB%\menu.bat" :Run
@@ -123,23 +110,6 @@ for /l %%i in (1,1,12) do (
 )
 set "IT_MENU_G2_TITLE="
 if exist "!SPATH!" call "!SPATH!"
-goto :MainMenu
-
-rem One pass through the advanced section on behalf of the elevation that
-rem opened this window. The main menu's leftovers are cleared first: the
-rem section draws its own labels, and a stale key or group from the main
-rem menu would show up next to them.
-:BootAdmin
-set "IT_BOOT_ADMIN="
-set "IT_MENU_MAIN="
-for /l %%i in (1,1,12) do (
-    set "IT_MENU_%%i_NAME="
-    set "IT_MENU_%%i_DESC="
-    set "IT_MENU_%%i_KEY="
-    set "IT_MENU_%%i_GROUP="
-)
-set "IT_MENU_G2_TITLE="
-if exist "%IT_MOD%\admin.bat" call "%IT_MOD%\admin.bat"
 goto :MainMenu
 
 :Quit

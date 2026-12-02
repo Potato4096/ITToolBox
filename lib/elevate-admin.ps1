@@ -54,16 +54,28 @@ if ([string]::IsNullOrEmpty($shell)) { $shell = Join-Path $env:SystemRoot 'Syste
 # console runs it (it does the cd itself), without one it is the bare
 # "cd then prompt". A quoted single argument to /k is taken as the whole
 # command, which is why the path is wrapped exactly once.
+#
+# IT_ELEV_HIDDEN=1 changes the shape, not the jump: /c instead of /k and a
+# hidden window, because that console is not for anybody to type in. The
+# SYSTEM route uses it to borrow a token for three scheduler calls without
+# putting a window on screen that the user did not ask for.
 $job = $env:IT_ELEV_CONS
+$hidden = ($env:IT_ELEV_HIDDEN -eq '1')
+$mode = '/k'
+if ($hidden) { $mode = '/c' }
 if ([string]::IsNullOrEmpty($job) -or -not (Test-Path -LiteralPath $job)) {
-    $arg = '/k cd /d "' + $cwd + '"'
+    $arg = $mode + ' cd /d "' + $cwd + '"'
 } else {
-    $arg = '/k call "' + $job + '"'
+    $arg = $mode + ' call "' + $job + '"'
 }
 
 $rc = 0
 try {
-    Start-Process -FilePath $shell -ArgumentList $arg -WorkingDirectory $cwd -Verb RunAs | Out-Null
+    if ($hidden) {
+        Start-Process -FilePath $shell -ArgumentList $arg -WorkingDirectory $cwd -Verb RunAs -WindowStyle Hidden | Out-Null
+    } else {
+        Start-Process -FilePath $shell -ArgumentList $arg -WorkingDirectory $cwd -Verb RunAs | Out-Null
+    }
 } catch {
     # 0x800704C7 is ERROR_CANCELLED: the user closed the prompt. Held as a
     # signed 32-bit value because that is what .HResult reports, and a

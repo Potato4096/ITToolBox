@@ -25,7 +25,7 @@
 '  The interactive token a console would need is a different entry's job.
 '
 '  IT_SYS_TR carries no double quote - the batch builds it that way on
-'  purpose, see :SysLine - so wrapping it once is enough and cannot be
+'  purpose, see :SysRunner - so wrapping it once is enough and cannot be
 '  split in the wrong place.
 '
 '  Encoding: pure ASCII, same rule as every other script here.
