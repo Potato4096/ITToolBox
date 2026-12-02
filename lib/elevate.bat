@@ -14,7 +14,10 @@ rem    call elevate.bat :RunAsAdmin     open an administrator console
 rem    call elevate.bat :RunAsSystem    run IT_ELEV_CMD as SYSTEM
 rem
 rem  Return codes the callers already handle:
-rem    0 done   1 failed   2 not available here   1223 UAC cancelled
+rem    0 done   1 failed   2 not available here
+rem    1223 cancelled - the UAC prompt was dismissed, or the SYSTEM warning
+rem         was not confirmed. Both mean "nothing happened", which is how the
+rem         pages already read it.
 rem
 rem  There is no "go on in the other window" answer any more. :RunAsSystem
 rem  used to send the user to an administrator console when it needed a
@@ -68,6 +71,7 @@ rem    IT_ELEVATE_FAKE_ADMIN=1  answer "already elevated" without probing
 rem    IT_ELEV_PSX=<path>   use that file instead of powershell.exe
 rem    IT_ELEV_CS=<path>    use that file instead of cscript.exe
 rem    IT_SYS_WAIT=<passes> how many seconds to wait for a SYSTEM result
+rem    IT_SYS_YES=1         skip the SYSTEM warning and its countdown (tests)
 rem    IT_ELEV_HIDDEN=1     start the elevated shell hidden, and with /c
 rem  The path overrides exist so a chain can be driven end to end without a
 rem  real prompt or a real scheduler: point them at stubs that record the
@@ -239,10 +243,23 @@ rem
 rem An administrator token is required - registering a SYSTEM task is itself
 rem an administrative act - and this entry borrows one on its own rather than
 rem telling the user to go and open a console (see :SysBorrow).
+rem
+rem And because SYSTEM is the one identity that can wreck an installation
+rem without leaving a way back, nothing here starts until the user has been
+rem shown what that means and has said yes: see :SysConfirm. The gate sits on
+rem this entry, not in the modules, so both callers inherit it and a third
+rem one cannot forget it.
 :RunAsSystem
 call :Need
 call :SysPrep
 if "%IT_ELEV_DRYRUN%"=="1" goto :SysDry
+
+rem The gate before anything with a consequence: no task is registered, no
+rem runner is written, no UAC prompt is raised and no files are touched until
+rem the warning has been read and answered. A "no" here leaves the machine
+rem exactly as it was, which is the point of asking first.
+call :SysConfirm
+if errorlevel 1 exit /b 1223
 
 rem No scheduler, no SYSTEM: this machine cannot do it at all. Checked for
 rem every route, including the borrowed one - its job file names the same
@@ -442,6 +459,7 @@ echo   [dry-run] action=cmd /c (short name of) %IT_SYS_RUN%
 echo   [dry-run] command=%IT_SYS_CMD%
 echo   [dry-run] cwd="%IT_ADV_CWD%"
 echo   [dry-run] job=%IT_SYS_OPFILE%
+echo   [dry-run] confirm=%IT_SYS_YES% (empty means: warning + 5s wait, then ask)
 echo   [dry-run] user-admin=%IT_ADMIN%
 endlocal
 exit /b 0
@@ -485,6 +503,69 @@ if exist "%IT_ELEV_CS%" exit /b 0
 set "IT_ELEV_CS=%SystemRoot%\System32\wscript.exe"
 if exist "%IT_ELEV_CS%" exit /b 0
 set "IT_ELEV_CS="
+exit /b 0
+
+rem ------------------------------------------------------------ sys: consent
+rem The only entry in this tool that can break a machine and cannot undo it
+rem asks before it starts, and the question costs time on purpose. Five
+rem seconds with the warning on screen is long enough to read the first
+rem line and short enough that somebody who meant to do this is not punished
+rem for it.
+rem
+rem The countdown is ping, not timeout: timeout.exe does not exist on XP, and
+rem a missing command returns at once - a five second wait that is not one is
+rem worse than no wait at all. One pass of ping -n 2 against loopback takes
+rem about a second, so the loop is the delay.
+rem
+rem Nothing is skipped by answering yes: this is a question, not a lock.
+rem Ctrl+C still stops everything, and an empty answer - including end of
+rem input - counts as no, because the ambiguous key should land on the safe
+rem side. Only IT_SYS_YES=1 passes without asking, and that is a test hook,
+rem not a setting.
+rem
+rem 1223 is reused for "the user said no". The callers already print their
+rem cancelled page for it, and it is the same answer a dismissed UAC prompt
+rem gives: nothing happened, and nothing is wrong with the machine.
+:SysConfirm
+if "%IT_SYS_YES%"=="1" exit /b 0
+rem Delayed expansion is off for the duration so a language pack may use !
+rem in the warning text; nothing here needs it.
+setlocal DisableDelayedExpansion
+echo.
+echo   %C_ERR%----------------------------------------------------------------%C_RST%
+echo   %C_ERR% %L_EL_SYS_T%%C_RST%
+echo   %C_ERR%----------------------------------------------------------------%C_RST%
+echo.
+echo   %L_EL_SYS_1%
+echo   %L_EL_SYS_2%
+echo   %L_EL_SYS_3%
+echo.
+echo   %L_EL_SYS_4%
+echo   %L_EL_SYS_5%
+echo.
+echo   %C_NAME%%L_EL_SYS_CMD%%C_RST%
+echo     %IT_SYS_CMD%
+echo.
+<nul set /p "=%L_EL_SYS_WAIT% "
+rem The trailing space is inside the quotes on purpose: set /p keeps it, so
+rem the numbers come out separated instead of as one run-together "54321".
+for /l %%N in (5,-1,1) do (
+    <nul set /p "=%%N "
+    ping -n 2 127.0.0.1 >nul
+)
+echo.
+echo.
+set "IT_SYS_OK="
+set /p "IT_SYS_OK=%L_EL_SYS_ASK% "
+if /i "%IT_SYS_OK%"=="y" goto :SysConfirmYes
+if /i "%IT_SYS_OK%"=="yes" goto :SysConfirmYes
+echo.
+echo   %C_WARN%%L_EL_SYS_NO%%C_RST%
+endlocal
+exit /b 1
+
+:SysConfirmYes
+endlocal
 exit /b 0
 
 rem ------------------------------------------------------------ sys helpers
@@ -584,6 +665,7 @@ rem Everything a command entry needs before it can pick a method. Cheap on
 rem purpose: no child process, only defaults.
 :Need
 if not defined C_DESC set "C_DESC="
+if not defined C_NAME set "C_NAME="
 if not defined C_OK   set "C_OK="
 if not defined C_ERR  set "C_ERR="
 if not defined C_WARN set "C_WARN="

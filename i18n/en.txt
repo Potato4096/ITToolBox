@@ -504,3 +504,14 @@ L_FS_UNIT=
 
 L_EL_TODO=The elevation engine is being rebuilt, this action is unavailable for now.
 L_EL_CANCEL=Elevation cancelled, nothing was run
+
+L_EL_SYS_T=DANGER: running a command as SYSTEM
+L_EL_SYS_1=SYSTEM outranks an administrator: no UAC prompt, no current user and no file permissions apply.
+L_EL_SYS_2=It can rewrite any file, change system settings, load or unload drivers and stop system services.
+L_EL_SYS_3=A command from an unknown source can damage the system, destroy data or leave the machine unable to boot - and it usually cannot be undone.
+L_EL_SYS_4=Make sure the command comes from a source you trust, that you know what it does, and that your data is backed up.
+L_EL_SYS_5=This toolbox is not responsible for commands run as SYSTEM or for what they do.
+L_EL_SYS_CMD=About to run
+L_EL_SYS_WAIT=Read the above - continuing in
+L_EL_SYS_ASK=Run it as SYSTEM? [Y/N]
+L_EL_SYS_NO=Not confirmed - nothing was run
