@@ -51,6 +51,10 @@ rem ================================================================ 1
 :ACT_1
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_1N%"
 echo.
+rem A console with nothing to run in it. :RunAsSystem sets IT_ELEV_JOB when
+rem it has to borrow this entrance, and a value left behind here would open
+rem the new console straight into the advanced section.
+set "IT_ELEV_JOB="
 call "%IT_LIB%\elevate.bat" :RunAsAdmin
 rem 1223 first: "if errorlevel N" means "N or more", so the cancelled case
 rem would otherwise be caught by the 2 below and be reported as a machine
@@ -67,6 +71,7 @@ rem ================================================================ 2
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_2N%"
 echo.
 echo   %C_DESC%%L_AD_2D%%C_RST%
+if not "%IT_ADMIN%"=="1" echo   %C_WARN%%L_AD_WILLELEV%%C_RST%
 if not defined IT_ADV_CWD set "IT_ADV_CWD=%CD%"
 echo.
 echo   %C_NAME%%L_AD_CMD_DIR%%C_RST% %IT_ADV_CWD%
@@ -78,6 +83,11 @@ if not defined IT_L_CMD set "IT_L_CMD=whoami /user"
 set "IT_ELEV_CMD=%IT_L_CMD%"
 echo.
 call "%IT_LIB%\elevate.bat" :RunAsSystem
+rem 1223 first, then 4, then the ordinary failures: "if errorlevel N" means
+rem "N or more", so each of the specific answers has to be caught before the
+rem generic one below it can swallow it.
+if errorlevel 1223 goto :Cancel
+if errorlevel 4 goto :Elsewhere
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo.
@@ -90,6 +100,7 @@ rem ================================================================ 3
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_3N%"
 echo.
 echo   %C_DESC%%L_AD_3D%%C_RST%
+if not "%IT_ADMIN%"=="1" echo   %C_WARN%%L_AD_WILLELEV%%C_RST%
 echo.
 rem A console as SYSTEM on this desktop: the same jump as entry 2, and the
 rem only thing that differs is the command. A task hands out the SYSTEM
@@ -111,6 +122,8 @@ if not "%IT_DESK_SHORT%"=="%IT_DESK_SHORT: =%" goto :Space
 if not "%IT_ENV_PSX%"=="%IT_ENV_PSX: =%" goto :Space
 set "IT_ELEV_CMD=%IT_ENV_PSX% -NoProfile -ExecutionPolicy Bypass -File %IT_DESK_SHORT%"
 call "%IT_LIB%\elevate.bat" :RunAsSystem
+if errorlevel 1223 goto :Cancel
+if errorlevel 4 goto :Elsewhere
 if errorlevel 2 goto :NoWay
 if errorlevel 1 goto :Fail
 echo.
@@ -158,6 +171,15 @@ goto :Main
 :NoPs
 echo.
 echo   %C_ERR%%L_AD_NOPS%%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+rem Not done, not failed: an administrator window was needed, was opened, and
+rem is standing on this same section. Calling it done would be a lie, and
+rem calling it a failure would send the user looking for a fault.
+:Elsewhere
+echo.
+echo   %C_WARN%%L_AD_ELSEWHERE%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 

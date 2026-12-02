@@ -9,6 +9,8 @@
 '  been skipped. The plan arrives in the environment, so no path has to
 '  survive cmd's quoting:
 '    IT_ADV_CWD   directory the console should stand in
+'    IT_ELEV_CONS the file the console should run there, if any - it holds
+'                 the cd and, when the caller asked for one, the command
 '    ComSpec      the shell to start
 '
 '  Exit codes:
@@ -31,7 +33,7 @@
 ' ================================================================
 Option Explicit
 
-Dim sh, fso, cwd, shellExe, rc, err
+Dim sh, fso, cwd, shellExe, job, arg, rc, err
 
 ' CreateObject raises instead of returning Nothing, so the guard has to be
 ' Err.Number and not an Is Nothing test. Both objects ship with WSH itself,
@@ -53,11 +55,22 @@ If Not fso.FolderExists(cwd) Then cwd = sh.CurrentDirectory
 shellExe = sh.Environment("PROCESS")("ComSpec")
 If Len(shellExe) = 0 Then shellExe = "cmd.exe"
 
+' Two consoles, one callsite. With a job file the console runs it (it does
+' the cd itself), without one it is the bare "cd then prompt" this entrance
+' has always opened. The path is wrapped once - cmd takes a quoted single
+' argument to /k as the command to run.
+job = sh.Environment("PROCESS")("IT_ELEV_CONS")
+If Len(job) > 0 Then
+    arg = "/k call """ & job & """"
+Else
+    arg = "/k cd /d """ & cwd & """"
+End If
+
 rc = 0
 On Error Resume Next
-' /k keeps the prompt open after the initial cd, which is the whole point
+' /k keeps the prompt open after the cd, which is the whole point
 ' of this entry: a console the user can go on typing in.
-sh.ShellExecute shellExe, "/k cd /d """ & cwd & """", cwd, "runas", 1
+sh.ShellExecute shellExe, arg, cwd, "runas", 1
 If Err.Number <> 0 Then
     err = Err.Number
     Err.Clear

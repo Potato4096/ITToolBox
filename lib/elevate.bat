@@ -15,6 +15,8 @@ rem    call elevate.bat :RunAsSystem    run IT_ELEV_CMD as SYSTEM
 rem
 rem  Return codes the callers already handle:
 rem    0 done   1 failed   2 not available here   1223 UAC cancelled
+rem    4 going on in the administrator window - not a failure, and only
+rem      :RunAsSystem answers it, when it had to ask for a token itself
 rem
 rem  Rebuild state - filled in one entry at a time, modules never change:
 rem    :RunAsAdmin        built   cmd runas  ->  elevate-admin.vbs
@@ -132,6 +134,7 @@ rem until that console is closed, which is not what "open a console" means.
 call :Need
 call :AdminUser
 call :AdminRunPath
+call :AdminJob
 if "%IT_ELEV_DRYRUN%"=="1" goto :AdminDry
 
 rem Already elevated: there is no prompt to raise, so open the same console
@@ -182,6 +185,8 @@ echo   [dry-run] chain: runas ^> vbs
 echo   [dry-run] user=%IT_ADMIN_USER%
 echo   [dry-run] runner=%IT_ELEV_RUNX%
 echo   [dry-run] cwd=%IT_ADV_CWD%
+if defined IT_ELEV_CONS echo   [dry-run] console=%IT_ELEV_CONS%
+if defined IT_ELEV_CONS type "%IT_ELEV_CONS%"
 exit /b 0
 
 rem ------------------------------------------------------------ SYSTEM command
@@ -223,12 +228,13 @@ rem tree, so there is no handle to wait on, and the exit code has to be
 rem written down by the command itself.
 rem
 rem An administrator token is required - registering a SYSTEM task is itself
-rem an administrative act, and this entry has no chain for getting one.
+rem an administrative act - and this entry asks for one on its own rather
+rem than telling the user to go and open a console (see :SysElevate).
 :RunAsSystem
 call :Need
 call :SysPrep
 if "%IT_ELEV_DRYRUN%"=="1" goto :SysDry
-if not "%IT_ADMIN%"=="1" goto :SysNeedAdmin
+if not "%IT_ADMIN%"=="1" goto :SysElevate
 
 rem No scheduler, no SYSTEM: this machine cannot do it at all.
 if not defined IT_SYS_SCHT set "IT_SYS_SCHT=%SystemRoot%\System32\schtasks.exe"
@@ -296,10 +302,33 @@ echo.
 echo   %C_WARN%%L_AD_SYS_SLOW%%C_RST%
 exit /b 0
 
-:SysNeedAdmin
-echo.
-echo   %C_ERR%%L_AD_NEEDADMIN%%C_RST%
-exit /b 1
+rem Registering a SYSTEM task is an administrative act, so a standard user
+rem cannot get any further here. Getting an administrator token is the
+rem console entry's job, and there is no reason to make the user walk back
+rem to the menu and open it by hand: this entry asks for it itself, and the
+rem new window comes up on the advanced section, where the action is.
+rem
+rem The command does not travel with it. Carrying it across would mean
+rem writing it into a file the new shell then re-parses, and every % in it
+rem would be expanded a second time - a command that says %errorlevel% or
+rem %TEMP% on purpose would arrive meaning something else. Running it again
+rem in the window that has the rights is the honest trade, and the page
+rem says so.
+rem
+rem 4 is the answer for "go on in the other window". It is not a failure,
+rem so the page that handles it is not the failure page; the caller has to
+rem test it before 2, because "if errorlevel" means "or more".
+:SysElevate
+for %%A in ("%~dp0..\ITToolBox.bat") do set "IT_ELEV_SELF=%%~fA"
+rem No entry script, no window worth opening: the console would come up on a
+rem command that does not exist, which looks like a broken toolbox.
+if not defined IT_ELEV_SELF exit /b 1
+set "IT_ELEV_JOB="%IT_ELEV_SELF%" --admin"
+call :RunAsAdmin
+set "RC=%errorlevel%"
+if "%RC%"=="1223" exit /b 1223
+if not "%RC%"=="0" exit /b 1
+exit /b 4
 
 :SysFail
 call :SysClean
@@ -357,6 +386,25 @@ set "IT_ELEV_RUNX=%TEMP%\itb_admin_console.cmd"
 if not defined TEMP set "IT_ELEV_RUNX=%SystemRoot%\Temp\itb_admin_console.cmd"
 exit /b 0
 
+rem The inner console: a file, not a command line. It carries the caller's
+rem working directory and, when the caller set one, the command to run
+rem there. Both would have to survive start, cmd and runas quoting at once,
+rem and a file is the one place that costs nothing to get right.
+rem
+rem IT_ELEV_JOB is spent here on purpose. It belongs to the call that set
+rem it, and a leftover value would silently send the next "open a console"
+rem to the advanced section as well.
+:AdminJob
+set "IT_ELEV_CONS=%TEMP%\itb_admin_job.cmd"
+if not defined TEMP set "IT_ELEV_CONS=%SystemRoot%\Temp\itb_admin_job.cmd"
+if exist "%IT_ELEV_CONS%" del /f /q "%IT_ELEV_CONS%" >nul 2>&1
+> "%IT_ELEV_CONS%" echo @echo off
+>>"%IT_ELEV_CONS%" echo cd /d "%IT_ADV_CWD%"
+if defined IT_ELEV_JOB >>"%IT_ELEV_CONS%" echo %IT_ELEV_JOB%
+set "IT_ELEV_JOB="
+if not exist "%IT_ELEV_CONS%" set "IT_ELEV_CONS="
+exit /b 0
+
 rem runas takes one command string, not a program plus arguments, so a
 rem working directory with a space in it would have to survive that quoting
 rem twice. Written into a file, the command keeps every character, and the
@@ -368,7 +416,11 @@ rem reading it, and the next run overwrites it anyway.
 :AdminWrite
 if exist "%IT_ELEV_RUNX%" del /f /q "%IT_ELEV_RUNX%" >nul 2>&1
 > "%IT_ELEV_RUNX%" echo @echo off
->>"%IT_ELEV_RUNX%" echo start "ITToolBox" "%ComSpec%" /k cd /d "%IT_ADV_CWD%"
+if defined IT_ELEV_CONS (
+    >>"%IT_ELEV_RUNX%" echo start "ITToolBox" "%ComSpec%" /k call "%IT_ELEV_CONS%"
+) else (
+    >>"%IT_ELEV_RUNX%" echo start "ITToolBox" "%ComSpec%" /k cd /d "%IT_ADV_CWD%"
+)
 if not exist "%IT_ELEV_RUNX%" set "IT_ELEV_RUNX="
 exit /b 0
 
