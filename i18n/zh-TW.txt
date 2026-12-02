@@ -414,7 +414,7 @@ L_QA_BS_FAIL2=可改用登錄檔方式：把 CrashOnCtrlScroll 設為 1，重新啟動後按右 Ctrl
 L_AD_TITLE=進階功能
 L_AD_HINT=以更高身分執行命令，或檢視本機的提權能力
 L_AD_1N=管理員命令提示字元
-L_AD_1D=以管理員身分開啟 cmd（可能要求輸入管理員密碼，或彈出系統確認）
+L_AD_1D=以管理員身分開啟 cmd（會彈出系統確認，不需要密碼）
 L_AD_2N=以 SYSTEM 身分執行
 L_AD_2D=以 SYSTEM 身分執行一條命令，輸出回到本視窗
 L_AD_3N=SYSTEM 互動式命令提示字元
@@ -423,7 +423,7 @@ L_AD_4N=提權環境自檢
 L_AD_4D=查看系統版本、目前權限與 PowerShell 狀態
 L_AD_OPEN=已送出，稍候會開啟新視窗
 L_AD_FAIL=操作未完成
-L_AD_NOSYS=本機缺少可用的提權元件（runas、指令碼主機或工作排程器被移除或被群組原則停用），此入口無法使用
+L_AD_NOSYS=本機缺少可用的提權元件（PowerShell、指令碼主機或工作排程器被移除或被群組原則停用），此入口無法使用
 L_AD_CMD_DIR=工作目錄
 L_AD_CMD_TIP=輸入要執行的命令，直接按 Enter = whoami /user（確認目前身分）
 L_AD_WILLELEV=目前不是系統管理員：執行時會先開啟系統管理員視窗，命令要在新視窗再輸入一次

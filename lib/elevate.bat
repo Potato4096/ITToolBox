@@ -19,7 +19,7 @@ rem    4 going on in the administrator window - not a failure, and only
 rem      :RunAsSystem answers it, when it had to ask for a token itself
 rem
 rem  Rebuild state - filled in one entry at a time, modules never change:
-rem    :RunAsAdmin        built   cmd runas  ->  elevate-admin.vbs
+rem    :RunAsAdmin        built   elevate-admin.ps1  ->  elevate-admin.vbs
 rem    :RunAsSystem       built   cmd schtasks  ->  elevate-system.vbs
 rem    :RunElevated       not built yet
 rem
@@ -31,21 +31,16 @@ rem  layer that owns the jump.
 rem
 rem  Why the administrator jump is two methods, in this order:
 rem
-rem    method 1   cmd    runas.exe          since Windows 2000
-rem    method 2   vbs    elevate-admin.vbs  ShellExecute "runas", the UAC
-rem                                        prompt
+rem    method 1   ps1    elevate-admin.ps1  Start-Process -Verb RunAs
+rem    method 2   vbs    elevate-admin.vbs  ShellExecute "runas"
 rem
-rem  Batch itself cannot raise a UAC prompt: the runas verb belongs to the
-rem  shell, and reaching it needs a script host. That is why the command
-rem  engine comes first - runas.exe is a plain system binary with no script
-rem  host behind it, so it is the one route that keeps working on a machine
-rem  where WSH has been switched off by policy, which is what the locked
-rem  down school images behind this tool look like.
-rem
-rem  The price is a password: runas performs its own logon, UAC never gets
-rem  involved, and the account has to be one that can be logged on as. That
-rem  is what :AdminUser is for. The vbs route is the mirror image - no
-rem  password, but a prompt and a working WSH.
+rem  Both are the same jump - the shell's "runas" verb, which is what puts
+rem  the UAC prompt on screen - reached through two different hosts. Batch
+rem  itself cannot raise a prompt: the verb belongs to the shell, and
+rem  getting at it needs a script host. PowerShell comes first because it
+rem  is the host that is still there on the locked-down school images this
+rem  tool is for; WSH is the one group policy most often switches off, so
+rem  it is the fallback rather than the first attempt.
 rem
 rem  Neither route is pre-probed. A missing binary costs one failed start
 rem  and the chain moves on, which is cheaper and more honest than probing
@@ -53,17 +48,20 @@ rem  for a host that may still refuse to do the work. Only one answer stops
 rem  the chain: 1223, the user closed the prompt, and asking again through
 rem  the other route would re-open what they have just dismissed.
 rem
+rem  XP and 2003 have no UAC, so the ps1 route answers 3 ("not usable
+rem  here") instead of failing, and the chain falls through to vbs, whose
+rem  verb is the old logon dialog on those systems.
+rem
 rem  Test hooks (read here, set by the caller):
 rem    IT_ELEV_DRYRUN=1     print the plan and the chain, run nothing
-rem    IT_ELEV_NORUNAS=1    skip method 1, so the vbs route can be exercised
+rem    IT_ELEV_NOPS=1       skip method 1, so the vbs route can be exercised
 rem    IT_ELEVATE_FAKE_ADMIN=1  answer "already elevated" without probing
-rem    IT_ELEV_USER=<name>  account runas should log on as
-rem    IT_ELEV_RUNAS=<path> use that file instead of runas.exe
+rem    IT_ELEV_PSX=<path>   use that file instead of powershell.exe
 rem    IT_ELEV_CS=<path>    use that file instead of cscript.exe
 rem    IT_SYS_WAIT=<passes> how many seconds to wait for a SYSTEM result
 rem  The path overrides exist so a chain can be driven end to end without a
-rem  real logon or a real scheduler: point them at stubs that record the call
-rem  and choose an exit code.
+rem  real prompt or a real scheduler: point them at stubs that record the
+rem  call and choose an exit code.
 rem
 rem  TrustedInstaller is not in the list any more: it never had a batch
 rem  route (the jump is a token duplication), so it lived entirely inside
@@ -132,8 +130,6 @@ rem the user works in the new window. Waiting for it would freeze the menu
 rem until that console is closed, which is not what "open a console" means.
 :RunAsAdmin
 call :Need
-call :AdminUser
-call :AdminRunPath
 call :AdminJob
 if "%IT_ELEV_DRYRUN%"=="1" goto :AdminDry
 
@@ -142,26 +138,24 @@ rem straight away instead of scoring a success from a prompt that will not
 rem appear.
 if "%IT_ADMIN%"=="1" goto :AdminHere
 
-if defined IT_ELEV_NORUNAS goto :AdminVbs
-if not defined IT_ELEV_RUNAS goto :AdminVbs
-
-rem ---- method 1: runas, a plain system binary
-rem The console is started by the runner rather than by runas itself, so
-rem this line returns in a flash either way: runas keeps its child in the
-rem foreground on some builds and not on others, and a menu that waits for
-rem a console to be closed is not a menu.
-rem
-rem Nothing is redirected on this line on purpose. runas asks for the
-rem password on the console the user is already looking at, and sending
-rem stdout elsewhere would hide the prompt that the whole route depends on.
-call :AdminWrite
-if not defined IT_ELEV_RUNX goto :AdminVbs
-rem call, not a bare invocation: runas.exe needs no call, but IT_ELEV_RUNAS
-rem may point at a .cmd wrapper (tests do exactly that, and an admin who
-rem moved the binary may too), and a bare .cmd would end this script instead
-rem of returning a value to it.
-call "%IT_ELEV_RUNAS%" /user:%IT_ADMIN_USER% "%IT_ELEV_RUNX%"
-if not errorlevel 1 exit /b 0
+rem ---- method 1: PowerShell, Start-Process -Verb RunAs
+rem The same verb the vbs route uses, reached through the host that is still
+rem standing on the images this tool runs on. Its output is thrown away: a
+rem rejected prompt prints a stack trace at the console, and the return code
+rem already says everything the caller needs to know.
+:AdminPs
+if defined IT_ELEV_NOPS goto :AdminVbs
+if not defined IT_ELEV_PSX set "IT_ELEV_PSX=%IT_ENV_PSX%"
+if not defined IT_ELEV_PSX goto :AdminVbs
+if not exist "%IT_ELEV_PSX%" goto :AdminVbs
+if not exist "%~dp0elevate-admin.ps1" goto :AdminVbs
+rem call, not a bare invocation: powershell.exe needs no call, but the test
+rem hook points at a .cmd wrapper, and a bare .cmd would end this script
+rem instead of returning a value to it.
+call "%IT_ELEV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0elevate-admin.ps1" >nul 2>&1
+set "RC=%errorlevel%"
+if "%RC%"=="0" exit /b 0
+if "%RC%"=="1223" exit /b 1223
 
 rem ---- method 2: the shell's runas verb, through WSH
 :AdminVbs
@@ -175,15 +169,19 @@ exit /b 1
 
 :AdminHere
 rem The title is quoted so start does not take the command as the title.
-start "ITToolBox" "%ComSpec%" /k cd /d "%IT_ADV_CWD%"
+if defined IT_ELEV_CONS (
+    start "ITToolBox" "%ComSpec%" /k call "%IT_ELEV_CONS%"
+) else (
+    start "ITToolBox" "%ComSpec%" /k cd /d "%IT_ADV_CWD%"
+)
 if errorlevel 1 exit /b 1
 exit /b 0
 
 :AdminDry
 echo   [dry-run] admin console
-echo   [dry-run] chain: runas ^> vbs
-echo   [dry-run] user=%IT_ADMIN_USER%
-echo   [dry-run] runner=%IT_ELEV_RUNX%
+echo   [dry-run] chain: ps1 ^> vbs
+if defined IT_ELEV_PSX echo   [dry-run] ps1=%IT_ELEV_PSX%
+if not defined IT_ELEV_PSX echo   [dry-run] ps1=%IT_ENV_PSX%
 echo   [dry-run] cwd=%IT_ADV_CWD%
 if defined IT_ELEV_CONS echo   [dry-run] console=%IT_ELEV_CONS%
 if defined IT_ELEV_CONS type "%IT_ELEV_CONS%"
@@ -192,8 +190,8 @@ exit /b 0
 rem ------------------------------------------------------------ SYSTEM command
 rem Runs one command under SYSTEM and brings its output back. Same shape as
 rem the console above - one method chain, one command, one return code - but
-rem a different bridge: batch cannot create a SYSTEM process, runas stops at
-rem administrator, and the Task Scheduler is the only thing a plain .bat can
+rem a different bridge: batch cannot create a SYSTEM process, elevation stops
+rem at administrator, and the Task Scheduler is the only thing a plain .bat can
 rem reach that hands out that token.
 rem
 rem   method 1   schtasks /create /ru SYSTEM   plain cmd, XP and later
@@ -346,49 +344,9 @@ endlocal
 exit /b 0
 
 rem ------------------------------------------------------------ admin helpers
-rem Which account runas should log on as. runas does a real logon, so the
-rem name has to be one that actually exists and has a password: the current
-rem user when they are already an administrator (the Vista+ case - this
-rem process was started from a filtered token), the built-in Administrator
-rem otherwise, which is the XP-era way in.
-rem
-rem The membership test uses the SID, not the group name: the display name is
-rem translated, S-1-5-32-544 is not, and whoami lists the group even on the
-rem filtered token an administrator carries before elevation.
-rem
-rem Two tests, because neither is available everywhere: whoami does not exist
-rem on XP and can be refused by policy, and net localgroup writes the group
-rem name in the system language on some builds. One "yes" is enough, and
-rem "no" from both means this account itself is not an administrator.
-:AdminUser
-if not defined IT_ELEV_RUNAS set "IT_ELEV_RUNAS=%SystemRoot%\System32\runas.exe"
-if not exist "%IT_ELEV_RUNAS%" set "IT_ELEV_RUNAS="
-
-set "IT_ADMIN_USER=%IT_ELEV_USER%"
-if defined IT_ADMIN_USER exit /b 0
-
-whoami /groups 2>nul | findstr /i /c:"S-1-5-32-544" >nul 2>&1
-if not errorlevel 1 goto :AdminUserSelf
-net localgroup administrators 2>nul | findstr /i /x /c:"%USERNAME%" >nul 2>&1
-if not errorlevel 1 goto :AdminUserSelf
-
-set "IT_ADMIN_USER=Administrator"
-exit /b 0
-
-:AdminUserSelf
-set "IT_ADMIN_USER=%USERNAME%"
-exit /b 0
-
-rem The runner lives in the temp directory: writable by the caller and
-rem readable by the account runas logs on as, which may not be the same one.
-:AdminRunPath
-set "IT_ELEV_RUNX=%TEMP%\itb_admin_console.cmd"
-if not defined TEMP set "IT_ELEV_RUNX=%SystemRoot%\Temp\itb_admin_console.cmd"
-exit /b 0
-
 rem The inner console: a file, not a command line. It carries the caller's
 rem working directory and, when the caller set one, the command to run
-rem there. Both would have to survive start, cmd and runas quoting at once,
+rem there. Both would have to survive start, cmd and a UAC launch at once,
 rem and a file is the one place that costs nothing to get right.
 rem
 rem IT_ELEV_JOB is spent here on purpose. It belongs to the call that set
@@ -403,25 +361,6 @@ if exist "%IT_ELEV_CONS%" del /f /q "%IT_ELEV_CONS%" >nul 2>&1
 if defined IT_ELEV_JOB >>"%IT_ELEV_CONS%" echo %IT_ELEV_JOB%
 set "IT_ELEV_JOB="
 if not exist "%IT_ELEV_CONS%" set "IT_ELEV_CONS="
-exit /b 0
-
-rem runas takes one command string, not a program plus arguments, so a
-rem working directory with a space in it would have to survive that quoting
-rem twice. Written into a file, the command keeps every character, and the
-rem runner ends by starting the real console detached - which is also what
-rem lets runas return at once.
-rem
-rem The file is left behind after a successful run: runas may still be
-rem reading it, and the next run overwrites it anyway.
-:AdminWrite
-if exist "%IT_ELEV_RUNX%" del /f /q "%IT_ELEV_RUNX%" >nul 2>&1
-> "%IT_ELEV_RUNX%" echo @echo off
-if defined IT_ELEV_CONS (
-    >>"%IT_ELEV_RUNX%" echo start "ITToolBox" "%ComSpec%" /k call "%IT_ELEV_CONS%"
-) else (
-    >>"%IT_ELEV_RUNX%" echo start "ITToolBox" "%ComSpec%" /k cd /d "%IT_ADV_CWD%"
-)
-if not exist "%IT_ELEV_RUNX%" set "IT_ELEV_RUNX="
 exit /b 0
 
 rem cscript is the console host: no window of its own, and //B keeps WSH from

@@ -5,9 +5,9 @@
 '       administrator token. No password is involved: the prompt asks
 '       the user to confirm, not to type anything.
 '
-'  Called by lib\elevate.bat after method 1 (runas.exe) has failed or
-'  been skipped. The plan arrives in the environment, so no path has to
-'  survive cmd's quoting:
+'  Called by lib\elevate.bat after method 1 (elevate-admin.ps1) has
+'  failed or been skipped. The plan arrives in the environment, so no
+'  path has to survive cmd's quoting:
 '    IT_ADV_CWD   directory the console should stand in
 '    IT_ELEV_CONS the file the console should run there, if any - it holds
 '                 the cd and, when the caller asked for one, the command
