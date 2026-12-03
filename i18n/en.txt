@@ -502,16 +502,18 @@ L_FS_DCOUNT=Folders
 L_FS_UNIT=
 ; ---- native language names, identical in every pack ----
 
-L_EL_CANCEL=Cancelled - nothing was run
+L_EL_CANCEL=Operation cancelled: no command was executed and no change was made to the system.
 
-L_EL_SYS_T=HIGH RISK: running as SYSTEM
-L_EL_SYS_1=The command below goes to the SYSTEM account - not to your own account.
-L_EL_SYS_2=SYSTEM is the built-in Windows system account and outranks an administrator: no prompt, no file permissions, no account limits.
-L_EL_SYS_3=Only that identity can do a few things, such as open a real system-level command window, which is why the toolbox borrows it.
-L_EL_SYS_4=It is also the only feature here that can break the PC beyond repair: a wrong command can delete system files, ruin settings, lose data or stop the machine from starting.
-L_EL_SYS_5=Only continue if you typed the command or trust where it came from; unsure? Answer N and nothing happens.
-L_EL_SYS_CMD=About to run as SYSTEM
-L_EL_SYS_WAIT=Read the above - continuing in
-L_EL_SYS_6=Provided as is: the command and its consequences are the user's responsibility, not the toolbox's.
-L_EL_SYS_ASK=Run it as SYSTEM? [Y/N]
+L_EL_SYS_T=HIGH-RISK OPERATION WARNING: execution with SYSTEM privileges
+L_EL_SYS_1=The command below runs under the SYSTEM account, not your own account.
+L_EL_SYS_2=SYSTEM is a built-in Windows account with rights above an administrator's;
+L_EL_SYS_3=no UAC prompt and no file permissions apply to it.
+L_EL_SYS_4=Some actions need that account; this tool calls it only when required.
+L_EL_SYS_5=Risk: misuse may delete or alter system files, break settings, lose data
+L_EL_SYS_6=or stop the system from starting; such results are usually irreversible.
+L_EL_SYS_7=Confirm you typed the command or trust its source; if not, type N to abort.
+L_EL_SYS_8=Provided as is: the operator bears all consequences; no liability accepted.
+L_EL_SYS_CMD=Command to be executed
+L_EL_SYS_WAIT=Read the notice above; continuing in
+L_EL_SYS_ASK=Confirm execution with SYSTEM privileges? [Y/N]
 L_EL_SLOW=Elevation was requested but nothing came back within a minute; the command may still be running

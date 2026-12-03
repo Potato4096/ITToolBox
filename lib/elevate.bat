@@ -701,13 +701,22 @@ echo   %C_ERR%----------------------------------------------------------------%C
 echo   %C_ERR% %L_EL_SYS_T%%C_RST%
 echo   %C_ERR%----------------------------------------------------------------%C_RST%
 echo.
+rem Each line is its own paragraph so nothing wraps at 80 columns: the text
+rem is written to fit, not left for the console to break. Two blanks, one
+rem after the account description and one before the prompt, separate what
+rem is being done from what it costs from what is being asked.
 echo   %L_EL_SYS_1%
 echo   %L_EL_SYS_2%
 echo   %L_EL_SYS_3%
 echo.
 echo   %L_EL_SYS_4%
+echo.
 echo   %L_EL_SYS_5%
 echo   %L_EL_SYS_6%
+echo.
+echo   %L_EL_SYS_7%
+echo.
+echo   %L_EL_SYS_8%
 echo.
 echo   %C_NAME%%L_EL_SYS_CMD%%C_RST%
 echo     %IT_SYS_CMD%
