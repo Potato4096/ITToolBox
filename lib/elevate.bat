@@ -805,13 +805,11 @@ echo.
 echo   %L_EL_TI_9%
 rem The tail is the one part that is the same work on both pages - the target
 rem line, the countdown and the question - so it is written once, below.
-rem IT_SYS_CMD is set from IT_ELEV_CMD here because :SysPrep has not run yet:
-rem this page comes before the SYSTEM entry, and the line it must show is the
-rem command that entry is going to run - the same string, not a description.
-rem The target line names the account, because that is what this command does:
-rem it runs as SYSTEM. Both pages say so, and rightly - both pages run the
-rem same command. The console it goes on to open is the outcome of that
-rem command, not the command, so this page does not claim it either.
+rem IT_SYS_CMD is set from IT_ELEV_CMD here because :SysPrep has not run yet.
+rem The label names the account, because that is what the command does: it
+rem runs as SYSTEM. Both pages say so, and rightly - both run the same
+rem command. The console it goes on to open is that command's outcome, not
+rem the command, so neither page claims to be opening one.
 set "IT_SYS_LABEL=%L_EL_SYS_CMD%"
 set "IT_SYS_CMD=%IT_ELEV_CMD%"
 set "IT_SYS_ASKKEY=%L_EL_TI_ASK%"
