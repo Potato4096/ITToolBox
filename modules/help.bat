@@ -24,6 +24,8 @@ echo     %L_HP_PERM2%
 echo     %L_HP_PERM3%
 echo     %L_HP_PERM4%
 echo     %L_HP_PERM5%
+echo     %L_HP_PERM6%
+echo     %L_HP_PERM7%
 echo.
 
 echo   %C_NAME%%L_HP_PWR_T%%C_RST%

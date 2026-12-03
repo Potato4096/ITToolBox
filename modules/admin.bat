@@ -8,7 +8,9 @@ rem  shows what this machine has. The section holds no elevation logic of
 rem  its own - every entrance is one call into lib\elevate.bat, which owns
 rem  the whole jump. That is why the elevation layer could be emptied
 rem  without touching this file's structure: only the TrustedInstaller
-rem  entry left, because it lived entirely inside the removed engines.
+rem  entry left, because it lived entirely inside the removed engines. It
+rem  is back now as an entry of its own - the account it names, the answer
+rem  XP needs and the warning it deserves all live beside the jump.
 rem
 rem  Return codes used by the entrants:
 rem    0 opened   1 failed   2 not available here   1223 the user cancelled
@@ -21,7 +23,7 @@ rem ================================================================
 set "IT_MENU_TITLE=%L_AD_TITLE%"
 set "IT_MENU_HINT=%L_AD_HINT%"
 
-set "IT_MENU_COUNT=5"
+set "IT_MENU_COUNT=6"
 
 set "IT_MENU_1_NAME=%L_AD_1N%"
 set "IT_MENU_1_DESC=%L_AD_1D%"
@@ -31,10 +33,12 @@ set "IT_MENU_3_NAME=%L_AD_3N%"
 set "IT_MENU_3_DESC=%L_AD_3D%"
 set "IT_MENU_4_NAME=%L_AD_4N%"
 set "IT_MENU_4_DESC=%L_AD_4D%"
-set "IT_MENU_5_NAME=%L_MAIN%"
-set "IT_MENU_5_KEY=B"
-set "IT_MENU_5_GROUP=1"
-set "IT_MENU_5_DESC="
+set "IT_MENU_5_NAME=%L_AD_5N%"
+set "IT_MENU_5_DESC=%L_AD_5D%"
+set "IT_MENU_6_NAME=%L_MAIN%"
+set "IT_MENU_6_KEY=B"
+set "IT_MENU_6_GROUP=1"
+set "IT_MENU_6_DESC="
 
 if not defined IT_NT5 call "%IT_LIB%\os.bat" :Init
 call "%IT_LIB%\env.bat" :Init
@@ -44,7 +48,7 @@ call "%IT_LIB%\env.bat" :Probe
 call "%IT_LIB%\menu.bat" :Run
 if /i "%IT_MENU_RESULT%"=="BACK" goto :EOF
 set "S=%IT_MENU_SEL%"
-if "%S%"=="5" goto :EOF
+if "%S%"=="6" goto :EOF
 goto :ACT_%S%
 
 rem ================================================================ 1
@@ -128,6 +132,27 @@ rem ================================================================ 4
 :ACT_4
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_4N%"
 echo.
+echo   %C_DESC%%L_AD_4D%%C_RST%
+if not "%IT_ADMIN%"=="1" echo   %C_WARN%%L_AD_WILLELEV%%C_RST%
+echo.
+rem Nothing to type here: this entry opens a console, it does not run a
+rem command, so unlike entries 2 and 3 there is no command line to build.
+rem Everything else - the two warnings in a row, the answers for XP and for a
+rem machine without the component, the script that copies the token - is
+rem lib\elevate.bat :RunAsTrustedInstaller's.
+call "%IT_LIB%\elevate.bat" :RunAsTrustedInstaller
+if errorlevel 1223 goto :Cancel
+if errorlevel 2 goto :NoTI
+if errorlevel 1 goto :Fail
+echo.
+echo   %C_OK%%L_AD_TI_OK%%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+rem ================================================================ 5
+:ACT_5
+call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_5N%"
+echo.
 echo   %C_NAME%%L_AD_E_OS%%C_RST%
 echo     Windows %IT_OS_NAME%  (%IT_OS_VER% ^| %IT_OS_MAJOR%.%IT_OS_MINOR%.%IT_OS_BUILD%)
 echo.
@@ -164,6 +189,18 @@ goto :Main
 :NoPs
 echo.
 echo   %C_ERR%%L_AD_NOPS%%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+rem Two shapes of "cannot do it", and the difference matters: on 5.x the
+rem account does not exist in Windows at all, on a newer machine the
+rem component was stripped out of the image. Saying the wrong one sends the
+rem reader looking for a service that was never there.
+:NoTI
+call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE%"
+echo.
+if "%IT_NT5%"=="1" echo   %C_ERR%%L_AD_TI_NT5%%C_RST%
+if not "%IT_NT5%"=="1" echo   %C_ERR%%L_AD_TI_NOSVC%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 

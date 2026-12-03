@@ -12,12 +12,15 @@ rem    call elevate.bat :Relabel        refresh the labels after a language swit
 rem    call elevate.bat :RunElevated    run IT_ELEV_CMD as administrator
 rem    call elevate.bat :RunAsAdmin     open an administrator console
 rem    call elevate.bat :RunAsSystem    run IT_ELEV_CMD as SYSTEM
+rem    call elevate.bat :RunAsTrustedInstaller
+rem                                     open a TrustedInstaller console
 rem
 rem  Return codes the callers already handle:
 rem    0 done   1 failed   2 not available here
-rem    1223 cancelled - the UAC prompt was dismissed, or the SYSTEM warning
-rem         was not confirmed. Both mean "nothing happened", which is how the
-rem         pages already read it.
+rem    1223 cancelled - the UAC prompt was dismissed, or a warning was not
+rem         confirmed. Both mean "nothing happened", which is how the pages
+rem         already read it. A TrustedInstaller run can answer 1223 twice:
+rem         once for its own notice, once for the SYSTEM one behind it.
 rem
 rem  There is no "go on in the other window" answer any more. :RunAsSystem
 rem  used to send the user to an administrator console when it needed a
@@ -25,16 +28,30 @@ rem  token; now it borrows the token itself, runs what it needs to run, and
 rem  finishes in the window it was called from. Nobody is asked to repeat a
 rem  step, and no window appears that the user did not ask for.
 rem
-rem  Rebuild state - all three entries are built now:
-rem    :RunElevated       built   elevated hidden cmd + result files
-rem    :RunAsAdmin        built   elevate-admin.ps1  ->  elevate-admin.vbs
-rem    :RunAsSystem       built   cmd schtasks  ->  elevate-system.vbs
+rem  Rebuild state - all four entries are built now:
+rem    :RunElevated            built   elevated hidden cmd + result files
+rem    :RunAsAdmin             built   elevate-admin.ps1  ->  elevate-admin.vbs
+rem    :RunAsSystem            built   cmd schtasks  ->  elevate-system.vbs
+rem    :RunAsTrustedInstaller  built   the same task, then a token copy
 rem
-rem  Three entries, not four. There is no "SYSTEM console on the desktop"
-rem  entry here any more: that one needed no jump of its own, it only had to
-rem  put a different command into IT_ELEV_CMD and call :RunAsSystem, so it
-rem  belongs where the command is chosen - modules\admin.bat - and not in the
-rem  layer that owns the jump.
+rem  Three of the four make a jump of their own. The fourth - a SYSTEM
+rem  console on the desktop - needed no jump, only a different command in
+rem  IT_ELEV_CMD, so it lives where the command is chosen, modules\admin.bat,
+rem  and not in the layer that owns the jump.
+rem
+rem  TrustedInstaller does get an entry here, even though it also ends in
+rem  "a different command". Three things make it a jump rather than a
+rem  command: it names a different account, so it needs a notice of its own;
+rem  it does not exist on XP, so there is an availability answer of its own;
+rem  and its failure mode is worse than SYSTEM's. A module that had to spell
+rem  those three correctly would be owning the jump.
+rem
+rem  A TrustedInstaller run is two jumps in a row, and it warns twice: its
+rem  own notice first (:TIConfirm), then the SYSTEM one from :RunAsSystem,
+rem  because the token copy underneath needs SYSTEM borrowed first. The two
+rem  pages are not one page split in two - they name different accounts, the
+rem  acts they describe differ, and the damage each one warns about is not
+rem  the same, so each asks and is answered on its own.
 rem
 rem  Why the administrator jump is two methods, in this order:
 rem
@@ -78,9 +95,10 @@ rem  The path overrides exist so a chain can be driven end to end without a
 rem  real prompt or a real scheduler: point them at stubs that record the
 rem  call and choose an exit code.
 rem
-rem  TrustedInstaller is not in the list any more: it never had a batch
-rem  route (the jump is a token duplication), so it lived entirely inside
-rem  the removed engines.
+rem  TrustedInstaller has no batch route at all: the jump is a token
+rem  duplication. It runs on the SYSTEM task, which gives the process the
+rem  four privileges the copy needs, and then one script takes the service's
+rem  token and puts a console on the desktop with it.
 rem
 rem  Must stay pure ASCII: see the encoding note in ITToolBox.bat.
 rem ================================================================
@@ -90,6 +108,7 @@ if /i "%~1"==":Relabel"     goto :Relabel
 if /i "%~1"==":RunElevated" goto :RunElevated
 if /i "%~1"==":RunAsAdmin"  goto :RunAsAdmin
 if /i "%~1"==":RunAsSystem" goto :RunAsSystem
+if /i "%~1"==":RunAsTrustedInstaller" goto :RunAsTrustedInstaller
 exit /b 0
 
 rem ------------------------------------------------------------ permission
@@ -510,6 +529,59 @@ echo.
 echo   %C_WARN%%L_AD_SYS_SLOW%%C_RST%
 exit /b 0
 
+rem -------------------------------------------------- TrustedInstaller
+rem The one identity above SYSTEM. It is reached on the same task, and the
+rem last step is not a scheduler call but a token copy: the service process
+rem owns the token, and only a process holding SeDebugPrivilege can ask for
+rem a duplicate of it. SYSTEM holds that privilege enabled, an administrator
+rem holds it trimmed, which is why the task comes first and the copy second.
+rem
+rem The work is all :RunAsSystem's - task, wait, output, cleanup - but the
+rem asking is not. This entry shows its own notice first (:TIConfirm), and
+rem :RunAsSystem then shows the SYSTEM one, so a TrustedInstaller run is two
+rem warnings and two answers before anything happens. That is the honest
+rem shape: the user is consenting to two borrowed identities, not one, and
+rem merging the pages would make one answer stand for both.
+rem
+rem 2 is answered here, before anything is written or asked: XP and 2003
+rem have no TrustedInstaller (the account arrived with the Vista servicing
+rem stack), a stripped image may have lost it, and without a script host
+rem there is no engine for the copy at all.
+:RunAsTrustedInstaller
+call :Need
+if "%IT_NT5%"=="1" exit /b 2
+if not "%IT_ENV_TI%"=="1" exit /b 2
+if not "%IT_ENV_PS%"=="1" exit /b 2
+set "IT_TI_FILE=%~dp0elevate-desktop.ps1"
+if not exist "%IT_TI_FILE%" exit /b 2
+
+rem The same script as the SYSTEM console, told which token to copy. Both
+rem paths are quoted: this travels as one line inside the runner file, where
+rem a quote costs nothing.
+set "IT_ELEV_CMD="%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%IT_TI_FILE%" -Account ti"
+
+rem Two stops, in the order the work happens. This one is the account the
+rem user asked for; :RunAsSystem asks about SYSTEM on its own a moment later,
+rem because borrowing that token is a separate act with a separate risk and
+rem deserves its own answer. Nothing is written and no task is registered
+rem until both are through.
+call :TIConfirm
+if errorlevel 1 exit /b 1223
+
+rem The SYSTEM page prints the command it is about to run. Here that command
+rem is a script launcher with three arguments - past eighty columns and no
+rem use to anybody reading it. One line saying what the step is for is the
+rem honest version of the same fact.
+set "IT_SYS_SHOW=%L_EL_TI_STEP%"
+
+call :RunAsSystem
+rem Spent here on purpose: a leftover would send the line above onto the next
+rem plain SYSTEM run, which is the one mistake a shared routine invites. The
+rem answer is kept in RC because set does not preserve it.
+set "RC=%errorlevel%"
+set "IT_SYS_SHOW="
+exit /b %RC%
+
 rem Registering a SYSTEM task is an administrative act, so a standard user
 rem cannot reach the scheduler at all. What is missing is not a console -
 rem nobody is going to type in it - it is one command run with an
@@ -622,6 +694,7 @@ echo   [dry-run] chain: schtasks ^> vbs
 echo   [dry-run] task=%IT_SYS_TASK%
 echo   [dry-run] action=cmd /c (short name of) %IT_SYS_RUN%
 echo   [dry-run] command=%IT_SYS_CMD%
+echo   [dry-run] wanted=%IT_SYS_SHOW%
 echo   [dry-run] cwd="%IT_ADV_CWD%"
 echo   [dry-run] job=%IT_SYS_OPFILE%
 echo   [dry-run] confirm=%IT_SYS_YES% (empty means: warning + 5s wait, then ask)
@@ -691,6 +764,59 @@ rem
 rem 1223 is reused for "the user said no". The callers already print their
 rem cancelled page for it, and it is the same answer a dismissed UAC prompt
 rem gives: nothing happened, and nothing is wrong with the machine.
+rem -------------------------------------------------------- ti: consent
+rem TrustedInstaller gets a notice of its own rather than a paragraph bolted
+rem onto SYSTEM's. The two pages name different accounts, describe different
+rem acts and warn about different damage: this one copies the token of a
+rem servicing process and opens a console with it; the SYSTEM page registers
+rem a task and runs it. One answer could not be a yes to both, and a single
+rem block of text would have to explain an account the user is not being
+rem asked about yet.
+rem
+rem So a TrustedInstaller run shows both, in the order the work happens: this
+rem page first (:RunAsTrustedInstaller calls it), the SYSTEM page second
+rem (:RunAsSystem asks on its own, exactly as it does for a plain SYSTEM run).
+rem Each keeps its own countdown and its own answer; a no at either stop
+rem leaves the machine untouched, and the caller sees the same 1223.
+rem
+rem IT_SYS_YES=1 skips both, as it always did - a test hook, not a setting.
+rem The dry-run branch reports the page and stops, so a dry run still walks
+rem both notices instead of quietly testing only the second.
+:TIConfirm
+if "%IT_SYS_YES%"=="1" exit /b 0
+if "%IT_ELEV_DRYRUN%"=="1" (
+    echo   [dry-run] warning 1 of 2: TrustedInstaller
+    echo   [dry-run] target=%L_EL_TI_SHOW%
+    exit /b 0
+)
+setlocal DisableDelayedExpansion
+echo.
+echo   %C_ERR%----------------------------------------------------------------%C_RST%
+echo   %C_ERR% %L_EL_TI_T%%C_RST%
+echo   %C_ERR%----------------------------------------------------------------%C_RST%
+echo.
+echo   %L_EL_TI_1%
+echo   %L_EL_TI_2%
+echo.
+echo   %L_EL_TI_3%
+echo   %L_EL_TI_4%
+echo.
+echo   %L_EL_TI_5%
+echo.
+echo   %L_EL_TI_6%
+echo   %L_EL_TI_7%
+echo.
+echo   %L_EL_TI_8%
+echo.
+echo   %L_EL_TI_9%
+rem The tail is the one part that is the same work on both pages - the target
+rem line, the countdown and the question - so it is written once, below.
+set "IT_SYS_LABEL=%L_EL_TI_WHAT%"
+set "IT_SYS_SHOW=%L_EL_TI_SHOW%"
+set "IT_SYS_ASKKEY=%L_EL_TI_ASK%"
+goto :SysConfirmAsk
+
+rem The SYSTEM notice: one account, one act, one answer.
 :SysConfirm
 if "%IT_SYS_YES%"=="1" exit /b 0
 rem Delayed expansion is off for the duration so a language pack may use !
@@ -717,9 +843,24 @@ echo.
 echo   %L_EL_SYS_7%
 echo.
 echo   %L_EL_SYS_8%
+set "IT_SYS_ASKKEY=%L_EL_SYS_ASK%"
+goto :SysConfirmAsk
+
+rem The tail both notices share. They differ in what they say, not in how an
+rem answer is read, so the "only y means yes" rule is written here once: a
+rem second copy of it is a second place for the two pages to drift apart.
+rem
+rem IT_SYS_LABEL and IT_SYS_SHOW are what the page above left behind. Both
+rem are set inside its setlocal, so they are gone again once the answer is
+rem in and cannot colour the notice that follows.
+:SysConfirmAsk
 echo.
-echo   %C_NAME%%L_EL_SYS_CMD%%C_RST%
-echo     %IT_SYS_CMD%
+echo   %C_NAME%%IT_SYS_LABEL%%C_RST%
+rem The second line is the target: normally the command itself, which is the
+rem truth on a SYSTEM run. A caller may replace it with one readable line
+rem when the command is a launcher whose arguments would wrap (see
+rem :RunAsTrustedInstaller); the real command is still what gets run.
+if defined IT_SYS_SHOW (echo     %IT_SYS_SHOW%) else (echo     %IT_SYS_CMD%)
 echo.
 <nul set /p "=%L_EL_SYS_WAIT% "
 rem The trailing space is inside the quotes on purpose: set /p keeps it, so
@@ -731,7 +872,7 @@ for /l %%N in (5,-1,1) do (
 echo.
 echo.
 set "IT_SYS_OK="
-set /p "IT_SYS_OK=%L_EL_SYS_ASK% "
+set /p "IT_SYS_OK=%IT_SYS_ASKKEY% "
 if /i "%IT_SYS_OK%"=="y" goto :SysConfirmYes
 if /i "%IT_SYS_OK%"=="yes" goto :SysConfirmYes
 rem No message here: every caller already has a page for 1223 and prints it
@@ -750,6 +891,10 @@ rem every method reads the same plan and the wait looks in the same place.
 :SysPrep
 set "IT_SYS_CMD=%IT_ELEV_CMD%"
 if not defined IT_SYS_CMD set "IT_SYS_CMD=whoami /user"
+rem The label over the target line on the SYSTEM notice. Fixed now that the
+rem TrustedInstaller page keeps its own label: this one always says "the
+rem command", because on every other entry that is what the line holds.
+set "IT_SYS_LABEL=%L_EL_SYS_CMD%"
 set "IT_SYS_TASK=ITToolBox_System"
 rem %SystemRoot%\Temp and not %TEMP%, though the reason has got smaller: the
 rem paths no longer travel inside the task action, only the runner's short
