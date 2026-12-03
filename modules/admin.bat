@@ -108,8 +108,8 @@ echo.
 rem A console as SYSTEM on this desktop: the same jump as entry 2, and the
 rem only thing that differs is the command. A task hands out the SYSTEM
 rem token but runs it in session 0, where nothing has a screen, so the
-rem command is a script that moves a copy of that token onto the user's
-rem session - lib\elevate-desktop.ps1, part of the project.
+rem command is lib\elevate-desktop.ps1: it asks lib\elevate-token.ps1 for
+rem this process's token, then moves a copy of it onto the user's session.
 rem
 rem Both paths are quoted: the command travels as one line inside the
 rem runner file, where a quote costs nothing. Nothing here has to survive

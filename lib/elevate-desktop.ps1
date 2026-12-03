@@ -1,43 +1,29 @@
 # ================================================================
-#  elevate-desktop.ps1 - put a high-privilege command prompt on the desktop
+#  elevate-desktop.ps1 - put a token's console on the user's desktop
 #
-#  Job: a scheduled task can give this machine a SYSTEM process, but it
-#  runs it in session 0, where nobody can see it. This script runs in
-#  that process and starts cmd.exe on the session the user is actually
-#  looking at, under one of two identities:
-#
-#    -Account self (default) this process's own SYSTEM token
-#    -Account ti   the token of the TrustedInstaller service process
-#
-#  Both are the same four steps; only the source of the token differs.
-#  They live in one file because everything around that one step - the
-#  session lookup, the token copy, the desktop, the process creation -
-#  is the same code, and a second copy of it is a second place for the
-#  marshalling to be wrong.
+#  Half of the job, and the second half: the token is already in hand
+#  (elevate-token.ps1 borrowed it), and what is left is getting a process
+#  that uses it in front of a person. A scheduled task can give this
+#  machine a SYSTEM process, but it runs it in session 0, where nobody can
+#  see it - so this file moves the token to a session that has a screen and
+#  starts cmd there.
 #
 #  How the move works, in Windows' own terms:
 #    1. WTSEnumerateSessions     find a session whose state is Active
-#    2. OpenProcessToken +
-#       DuplicateTokenEx        copy a token as a primary token we are
-#                               allowed to start a process with - from
-#                               this process (SYSTEM) or from the
-#                               TrustedInstaller process
-#    3. SetTokenInformation      overwrite TokenSessionId (12) with that
+#    2. SetTokenInformation      overwrite TokenSessionId (12) with that
 #                               session - the one field that decides
 #                               which desktop the new process lands on
-#    4. CreateProcessAsUser      start cmd.exe with it, on winsta0\default
+#    3. CreateProcessAsUser      start cmd.exe with it, on winsta0\default
 #
 #  Session 0 is the whole reason this entry exists: a SYSTEM task alone
 #  would put the console somewhere no screen is attached. On XP there is
 #  no session isolation, so step 1 finds session 0 and the rest is a
 #  formality - the same code path works there.
 #
-#  Why this file is always started as SYSTEM, even for TrustedInstaller:
-#  copying another account's token needs SeDebugPrivilege to open the
-#  process, SeTcbPrivilege to change the token's session and the two
-#  assign/quota privileges CreateProcessAsUser asks for. SYSTEM holds all
-#  four enabled; an administrator holds them but trimmed. So the task
-#  makes the process SYSTEM first, and the TI token is taken from there.
+#  The token is not made here. Which token to use - this process's own or
+#  TrustedInstaller's - is elevate-token.ps1's question, and keeping it
+#  there means this file never has to know how a token is obtained, and
+#  that one never has to know where a desktop is.
 #
 #  Written against the .NET 2.0 surface on purpose (no Is64BitProcess, no
 #  [type]::new()) so PowerShell 2 on XP can run it. Struct marshalling
@@ -62,6 +48,18 @@ $ErrorActionPreference = 'Stop'
 
 $tag = '[desk]'
 if ($Account -eq 'ti') { $tag = '[ti]' }
+
+# The token half lives next door, dot-sourced rather than started as its
+# own process: a handle means nothing outside the process that owns it.
+$here = Split-Path -Parent $MyInvocation.MyCommand.Definition
+. (Join-Path $here 'elevate-token.ps1')
+
+try {
+    $token = [IntPtr](Get-ITToken -Account $Account)
+} catch {
+    Write-Output ($tag + ' ' + $_.Exception.Message)
+    exit 1
+}
 
 Add-Type -TypeDefinition @"
 using System;
@@ -117,13 +115,6 @@ public static class ITDesk
     public static extern void WTSFreeMemory(IntPtr pMemory);
 
     [DllImport("advapi32.dll", SetLastError = true)]
-    public static extern bool OpenProcessToken(IntPtr hProcess, int access, ref IntPtr token);
-
-    [DllImport("advapi32.dll", SetLastError = true)]
-    public static extern bool DuplicateTokenEx(IntPtr existing, int access, IntPtr attrs,
-        int impLevel, int tokenType, ref IntPtr newToken);
-
-    [DllImport("advapi32.dll", SetLastError = true)]
     public static extern bool SetTokenInformation(IntPtr token, int infoClass,
         ref int info, int infoLen);
 
@@ -132,12 +123,6 @@ public static class ITDesk
         IntPtr procAttrs, IntPtr threadAttrs, bool inherit, int flags, IntPtr env,
         string cwd, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
 
-    [DllImport("kernel32.dll")]
-    public static extern IntPtr GetCurrentProcess();
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern IntPtr OpenProcess(int access, bool inherit, int pid);
-
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool CloseHandle(IntPtr h);
 }
@@ -145,16 +130,6 @@ public static class ITDesk
 
 $WTS_CURRENT_SERVER = [IntPtr]::Zero
 $WTS_ACTIVE = 0
-$TOKEN_ALL_ACCESS = 0xF01FF
-$MAXIMUM_ALLOWED = 0x02000000
-# TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY: enough to make a
-# primary copy that can be started with, nothing more than that.
-$TI_TOKEN_ACCESS = 0x000B
-# PROCESS_QUERY_LIMITED_INFORMATION: the access OpenProcessToken needs on
-# Vista and later, and the least one that will do.
-$PROCESS_QUERY_LIMITED = 0x1000
-$SECURITY_IMPERSONATION = 2
-$TOKEN_PRIMARY = 1
 $TOKEN_SESSION_ID = 12
 $CREATE_NEW_CONSOLE = 0x10
 $STARTF_USESHOWWINDOW = 1
@@ -164,6 +139,7 @@ $SW_SHOW = 5
 $pInfo = [IntPtr]::Zero
 $count = 0
 if (-not [ITDesk]::WTSEnumerateSessions($WTS_CURRENT_SERVER, 0, 1, [ref]$pInfo, [ref]$count)) {
+    [ITDesk]::CloseHandle($token) | Out-Null
     Write-Output ($tag + ' WTSEnumerateSessions failed: ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
     exit 1
 }
@@ -181,6 +157,7 @@ try {
 }
 
 if ($active.Count -eq 0) {
+    [ITDesk]::CloseHandle($token) | Out-Null
     Write-Output ($tag + ' no active session - nobody is logged on')
     exit 1
 }
@@ -194,94 +171,16 @@ foreach ($id in $active) {
 }
 if ($session -lt 0) { $session = $active[0] }
 
-# ---- 2. the token this console will run under -------------------
-$token = [IntPtr]::Zero
-
-if ($Account -eq 'ti') {
-    # TrustedInstaller runs on demand. Opening its process needs
-    # SeDebugPrivilege, which SYSTEM holds enabled; the service is started
-    # when it is not up, because a process has to exist before it has a
-    # token. Nothing stops it on the way out: it shuts itself down after a
-    # few idle minutes, and it may be in the middle of real work that was
-    # not ours to interrupt.
-    $svcExe = Join-Path $env:SystemRoot 'servicing\TrustedInstaller.exe'
-    if (-not (Test-Path -LiteralPath $svcExe)) {
-        Write-Output ($tag + ' TrustedInstaller.exe is not on this system')
-        exit 1
-    }
-
-    $tp = @(Get-Process -Name 'TrustedInstaller' -ErrorAction SilentlyContinue)
-    if ($tp.Count -eq 0) {
-        try {
-            Start-Service -Name 'TrustedInstaller' -ErrorAction Stop
-        } catch {
-            Write-Output ($tag + ' Start-Service TrustedInstaller failed')
-        }
-        # Ten seconds in quarter-second steps: the service normally comes up
-        # in one or two. A longer wait would only hold the toolbox window
-        # open on a machine where it is never going to start.
-        for ($i = 0; $i -lt 40 -and $tp.Count -eq 0; $i++) {
-            Start-Sleep -Milliseconds 250
-            $tp = @(Get-Process -Name 'TrustedInstaller' -ErrorAction SilentlyContinue)
-        }
-    }
-    if ($tp.Count -eq 0) {
-        Write-Output ($tag + ' no TrustedInstaller process to take a token from')
-        exit 1
-    }
-
-    $hProc = [ITDesk]::OpenProcess($PROCESS_QUERY_LIMITED, $false, $tp[0].Id)
-    if ($hProc -eq [IntPtr]::Zero) {
-        Write-Output ($tag + ' OpenProcess(TrustedInstaller) failed: ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
-        exit 1
-    }
-    $opened = [ITDesk]::OpenProcessToken($hProc, $TI_TOKEN_ACCESS, [ref]$token)
-    $openErr = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-    [ITDesk]::CloseHandle($hProc) | Out-Null
-    if (-not $opened) {
-        Write-Output ($tag + ' OpenProcessToken(TrustedInstaller) failed: ' + $openErr)
-        exit 1
-    }
-} else {
-    if (-not [ITDesk]::OpenProcessToken([ITDesk]::GetCurrentProcess(), $TOKEN_ALL_ACCESS, [ref]$token)) {
-        Write-Output ($tag + ' OpenProcessToken failed: ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
-        exit 1
-    }
-}
-
-$newToken = [IntPtr]::Zero
-if ($Account -eq 'ti') {
-    # All access first, so the copy carries TOKEN_ADJUST_SESSIONID and step
-    # 3 can run on it. A token whose DACL trims that - not expected from
-    # the service, but possible on a hardened image - still duplicates under
-    # MAXIMUM_ALLOWED, and the failure then shows up at step 3 with a
-    # number rather than being guessed at here.
-    $dupOk = [ITDesk]::DuplicateTokenEx($token, $TOKEN_ALL_ACCESS, [IntPtr]::Zero,
-        $SECURITY_IMPERSONATION, $TOKEN_PRIMARY, [ref]$newToken)
-    if (-not $dupOk) {
-        $dupOk = [ITDesk]::DuplicateTokenEx($token, $MAXIMUM_ALLOWED, [IntPtr]::Zero,
-            $SECURITY_IMPERSONATION, $TOKEN_PRIMARY, [ref]$newToken)
-    }
-} else {
-    $dupOk = [ITDesk]::DuplicateTokenEx($token, $MAXIMUM_ALLOWED, [IntPtr]::Zero,
-        $SECURITY_IMPERSONATION, $TOKEN_PRIMARY, [ref]$newToken)
-}
-$dupErr = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-[ITDesk]::CloseHandle($token) | Out-Null
-if (-not $dupOk) {
-    Write-Output ($tag + ' DuplicateTokenEx failed: ' + $dupErr)
-    exit 1
-}
-
-# ---- 3. move the token onto that session ------------------------
+# ---- 2. move the token onto that session ------------------------
 $sid = [int]$session
-if (-not [ITDesk]::SetTokenInformation($newToken, $TOKEN_SESSION_ID, [ref]$sid, 4)) {
-    Write-Output ($tag + ' SetTokenInformation failed: ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
-    [ITDesk]::CloseHandle($newToken) | Out-Null
+if (-not [ITDesk]::SetTokenInformation($token, $TOKEN_SESSION_ID, [ref]$sid, 4)) {
+    $setErr = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    [ITDesk]::CloseHandle($token) | Out-Null
+    Write-Output ($tag + ' SetTokenInformation failed: ' + $setErr)
     exit 1
 }
 
-# ---- 4. start the console on the visible desktop ----------------
+# ---- 3. start the console on the visible desktop ----------------
 $si = New-Object 'ITDesk+STARTUPINFO'
 $si.cb = [Runtime.InteropServices.Marshal]::SizeOf([type][ITDesk+STARTUPINFO])
 $si.lpDesktop = 'winsta0\default'
@@ -298,14 +197,14 @@ $cwd = $env:SystemDrive + '\'
 $cmdLine = $null
 if ($Account -eq 'ti') { $cmdLine = '"' + $cmdExe + '" /k title TrustedInstaller' }
 
-$ok = [ITDesk]::CreateProcessAsUser($newToken, $cmdExe, $cmdLine,
+$ok = [ITDesk]::CreateProcessAsUser($token, $cmdExe, $cmdLine,
     [IntPtr]::Zero, [IntPtr]::Zero, $false, $CREATE_NEW_CONSOLE, [IntPtr]::Zero,
     $cwd, [ref]$si, [ref]$pi)
 $createErr = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
 
 if ($pi.hProcess -ne [IntPtr]::Zero) { [ITDesk]::CloseHandle($pi.hProcess) | Out-Null }
 if ($pi.hThread -ne [IntPtr]::Zero) { [ITDesk]::CloseHandle($pi.hThread) | Out-Null }
-[ITDesk]::CloseHandle($newToken) | Out-Null
+[ITDesk]::CloseHandle($token) | Out-Null
 
 if (-not $ok) {
     Write-Output ($tag + ' CreateProcessAsUser failed: ' + $createErr)

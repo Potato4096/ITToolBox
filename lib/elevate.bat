@@ -555,9 +555,11 @@ if not "%IT_ENV_PS%"=="1" exit /b 2
 set "IT_TI_FILE=%~dp0elevate-desktop.ps1"
 if not exist "%IT_TI_FILE%" exit /b 2
 
-rem The same script as the SYSTEM console, told which token to copy. Both
-rem paths are quoted: this travels as one line inside the runner file, where
-rem a quote costs nothing.
+rem The same entry script as the SYSTEM console, told which token to take.
+rem The taking itself is lib\elevate-token.ps1's job; the entry only asks
+rem for the other account and then moves the result onto the desktop.
+rem Both paths are quoted: this travels as one line inside the runner file,
+rem where a quote costs nothing.
 set "IT_ELEV_CMD="%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%IT_TI_FILE%" -Account ti"
 
 rem Two stops, in the order the work happens. This one is the account the

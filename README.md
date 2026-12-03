@@ -2,7 +2,7 @@
 
 一个基于 Windows 批处理（BAT）的轻量级命令行工具箱，面向**中小学信息技术课与机房日常维护**。纯脚本实现，无需安装，双击即可运行；采用模块化架构，新增功能只需新增一个模块文件并在注册表登记。
 
-当前版本：v0.9.21（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
+当前版本：v0.9.22（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
 
 ## 兼容性
 
@@ -119,7 +119,8 @@ ITToolBox/
 │  ├─ elevate-admin.ps1   提权引擎（方法一：Start-Process -Verb RunAs，可隐藏启动）
 │  ├─ elevate-admin.vbs   提权引擎（方法二：ShellExecute "runas"，同一句动词换个宿主）
 │  ├─ elevate-system.vbs  SYSTEM 命令引擎（方法二：同一句 schtasks 换 WSH 再说一遍）
-│  ├─ elevate-desktop.ps1 把 SYSTEM 的 cmd 拉回当前桌面（-Account self / ti，后者复制服务进程令牌）
+│  ├─ elevate-token.ps1   只负责拿令牌：self（自身）或 ti（TrustedInstaller 服务进程），交出主令牌句柄
+│  ├─ elevate-desktop.ps1 只负责送窗口：找活动会话、改 TokenSessionId、在 winsta0\default 上起 cmd
 │  ├─ info.bat            系统与硬件信息采集（注册表 + systeminfo）
 │  ├─ lab.bat             机房维护助手：进程扫描 / 进程列表
 │  └─ power.bat           电源助手：解析 powercfg 能力 / 执行睡眠与休眠
@@ -292,15 +293,19 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 
 #### 把 SYSTEM 窗口拉回桌面
 
-计划任务给的 SYSTEM 进程跑在 session 0，那里没有屏幕。要让 cmd 出现在用户眼前，得把它"运"过来：`lib\elevate-desktop.ps1` 在 session 0 里枚举会话、找到状态为 Active 的那个，复制自己的 SYSTEM 令牌，用 `SetTokenInformation` 把 `TokenSessionId` 改成那个会话号，再用 `CreateProcessAsUser` 在 `winsta0\default` 上启动 `cmd.exe`。
+计划任务给的 SYSTEM 进程跑在 session 0，那里没有屏幕。要让 cmd 出现在用户眼前，得把它"运"过来：`lib\elevate-desktop.ps1` 在 session 0 里枚举会话、找到状态为 Active 的那个，用 `SetTokenInformation` 把 `TokenSessionId` 改成那个会话号，再用 `CreateProcessAsUser` 在 `winsta0\default` 上启动 `cmd.exe`。
+
+它不管令牌是哪儿来的：**拿令牌是 `lib\elevate-token.ps1` 一个人的事**。那个文件没有入口、没有 `param`，dot-source 之后只有 `Get-ITToken -Account self|ti` 一个函数，返回一个主令牌句柄；找不到进程、服务起不来、复制失败都只抛一句话，由调用方决定怎么报。两个文件之间传的是句柄，所以必须在同一个进程里跑——`elevate-desktop.ps1` 用 `.` 引入而不是另起一个脚本，句柄出了进程就没有意义了。
+
+分开写的理由不是篇幅：一段是"以谁的权限"，一段是"出现在谁的屏幕上"，改一边不会碰另一边。调试时也能只验一半——在 SYSTEM 下 dot-source 令牌库、打印句柄，就能确认令牌拿得到，不必先有桌面。
 
 「高级功能 → 3. SYSTEM 交互式命令提示符」不新造链路，也不占用提权层的一个入口：菜单里把「启动这个脚本」填进 `IT_ELEV_CMD`，其余交给 `:RunAsSystem`——任务、等待、输出、清理全是同一份代码。脚本打印一行就退出，所以主窗口照常拿到结果，控制台窗口在那之后才出现，不归这个窗口管。
 
-#### TrustedInstaller：同一脚本，另一个令牌
+#### TrustedInstaller：换一个令牌来源
 
-TrustedInstaller 比 SYSTEM 高一层，拿到它的方式也不同：不是改会话号，而是复制 `TrustedInstaller.exe` 服务进程的令牌。`elevate-desktop.ps1 -Account ti` 就是这段：`Start-Service TrustedInstaller` 把服务叫起来，`OpenProcess(0x1000)` 拿句柄，`OpenProcessToken(0x2|0x8|0x1)` 取令牌，`DuplicateTokenEx(0xF01FF, ImpersonationLevel=2, TokenPrimary=1)` 复制成主令牌，再用 `CreateProcessAsUserW` 带 `winsta0\default` 起 cmd。`SeDebugPrivilege` 在 SYSTEM 下属默认开启，管理员那边是裁剪过的——这就是为什么必须先当 SYSTEM，不能一步到位。
+TrustedInstaller 比 SYSTEM 高一层，令牌来源也不同：不是复制自己的，而是复制 `TrustedInstaller.exe` 服务进程的。这段全部在 `elevate-token.ps1 -Account ti` 里：`Start-Service TrustedInstaller` 把服务叫起来，`OpenProcess(0x1000)` 拿句柄，`OpenProcessToken(0x2|0x8|0x1)` 取令牌，`DuplicateTokenEx(0xF01FF, ImpersonationLevel=2, TokenPrimary=1)` 复制成主令牌——之后交给 `elevate-desktop.ps1`，和 SYSTEM 走的是同一段送窗口代码。`SeDebugPrivilege` 在 SYSTEM 下属默认开启，管理员那边是裁剪过的——这就是为什么必须先当 SYSTEM，不能一步到位。
 
-「高级功能 → 4. TrustedInstaller 命令提示符」走 `:RunAsTrustedInstaller`：先出自己那份警示（`[Y/N]`），同意后把同一条脚本带 `-Account ti` 交给 `:RunAsSystem`，再出 SYSTEM 那份警示（`[Y/N]`），两次都过了才登记任务。前一份拒绝返回 1223，后一份拒绝也一样——两次都是"什么都没做"。
+「高级功能 → 4. TrustedInstaller 命令提示符」走 `:RunAsTrustedInstaller`：先出自己那份警示（`[Y/N]`），同意后把 `elevate-desktop.ps1 -Account ti` 交给 `:RunAsSystem`，再出 SYSTEM 那份警示（`[Y/N]`），两次都过了才登记任务。前一份拒绝返回 1223，后一份拒绝也一样——两次都是"什么都没做"。
 
 菜单在拼这条命令时只判一件事：**本机没有 PowerShell**（脚本跑不起来），判不过就在页面上说清楚，不往计划任务里送。程序目录含空格不再是问题——命令作为一行文本写进运行器文件，两个路径都带引号。
 
@@ -479,7 +484,7 @@ tools\run_test.bat
 - 「显示隐藏的文件」不动 `ShowSuperHidden`：如果系统仍勾着「隐藏受保护的操作系统文件」，那些文件依旧不显示，这与资源管理器自己的行为一致。
 - 系统信息与硬件配置已合并为「基本概况」；原来的「开发辅助」（代码页查看、命令速查）已删除。
 - 二级菜单暂未分页，单层菜单超过 9 个数字项时会失去数字直选（方向键与字母键仍可用）。主菜单当前 11 项，靠"板块用数字 1-8、工具用字母 L/H/Q"绕开了这个限制；快捷操作同样是 9 个数字项 + `B` 返回。
-- **TrustedInstaller 入口已回来，而且只在 SYSTEM 之后。** 它新增在 v0.9.21：先借 SYSTEM，再由 `elevate-desktop.ps1 -Account ti` 复制 `TrustedInstaller.exe` 的令牌并把 cmd 送到当前桌面。批处理自己造不出这个进程，所以这一跳必须过 PowerShell；XP 上没有这个账户，入口会直接答"不可用"而不是失败。
+- **TrustedInstaller 入口已回来，而且只在 SYSTEM 之后。** 它新增在 v0.9.18：先借 SYSTEM，再由 `elevate-token.ps1 -Account ti` 复制 `TrustedInstaller.exe` 的令牌，交给 `elevate-desktop.ps1` 把 cmd 送到当前桌面。批处理自己造不出这个进程，所以这一跳必须过 PowerShell；XP 上没有这个账户，入口会直接答"不可用"而不是失败。
 - 繁体中文包是简体包的逐条改写，个别术语选用台湾惯用译法（如"選單""資訊科技"），尚未做完整的在地化校对。
 - 中文界面在极少数被精简过的系统上可能显示成方块：这类系统把 GBK 的字体文件也裁掉了，需要在窗口属性里换成新宋体（系统字体缺失属于系统问题，程序无法绕过）。
 - 重启到 BIOS 依赖主板实现 UEFI 的 `OsIndications` 变量。少数主板即使以 UEFI 启动也未实现该接口，执行后只会普通重启，不会报错——这属于固件行为，程序无法预先判断。
