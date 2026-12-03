@@ -2,7 +2,7 @@
 
 一个基于 Windows 批处理（BAT）的轻量级命令行工具箱，面向**中小学信息技术课与机房日常维护**。纯脚本实现，无需安装，双击即可运行；采用模块化架构，新增功能只需新增一个模块文件并在注册表登记。
 
-当前版本：v0.9.22（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
+当前版本：v0.9.23（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
 
 ## 兼容性
 
@@ -108,7 +108,7 @@ ITToolBox/
 ├─ lib/
 │  ├─ os.bat              版本探测：解析 ver，派生 XP / Vista / Win10 等标记
 │  ├─ core.bat            核心库：终端能力探测、配色变量、暂停与提示
-│  ├─ i18n.bat            语言层：载入 i18n\*.txt，把每个键发布成 L_* 变量
+│  ├─ i18n.bat            语言层：载入 i18n\*.txt，把每个键发布成 L_* 变量（无配置时检测系统语言）
 │  ├─ ui.bat              界面库：菜单渲染、页面头部、分隔线
 │  ├─ input.bat           输入层：方向键 / 单键直选 / 行输入三引擎
 │  ├─ readkey.ps1         按键读取助手（仅方向键引擎使用，可选）
@@ -143,7 +143,7 @@ ITToolBox/
 ├─ data/
 │  ├─ classroom-apps.txt  机房管理软件进程清单（可编辑）
 │  ├─ os-labels.txt       systeminfo 字段标签对照表（可扩展语言）
-│  └─ config.txt          运行期生成：上次选择的语言
+│  └─ config.txt          上次选择的语言；没有这个文件时按系统语言自动选择
 ├─ tools/                 开发工具，不参与运行
 │  ├─ norm.ps1            字节级统一 CRLF（不改编码），并统计非 ASCII 字节数
 │  ├─ enc.py              语言包在 GBK / UTF-8 之间来回转（改文案时用）
@@ -159,7 +159,7 @@ ITToolBox/
 
 1. **入口层**（`ITToolBox.bat`）：切换代码页、探测系统版本、检测当前权限（不申请）、载入语言包、选择输入引擎、循环调度模块。
 2. **核心库**（`core.bat` + `os.bat`）：版本判断与终端能力探测、配色变量下发、通用提示。Windows 10 之前不启用 ANSI 配色，界面自动退化，不会输出转义残码。
-3. **语言层**（`i18n.bat` + `i18n\*.txt`）：把语言包里的每个键发布成 `L_*` 变量。上层只认 `L_*`，不关心当前是哪种语言。
+3. **语言层**（`i18n.bat` + `i18n\*.txt`）：把语言包里的每个键发布成 `L_*` 变量。上层只认 `L_*`，不关心当前是哪种语言。首次启动没有配置时，它向 Windows 问一次系统语言，再决定装哪个包。
 4. **菜单引擎**（`menu.bat` + `ui.bat` + `input.bat`）：与具体业务无关的通用交互组件。任何层级只要声明 `IT_MENU_*` 数组即可获得完整的键盘导航能力。
 5. **业务模块**（`modules\*.bat`）：只负责声明菜单项和执行动作，不关心如何读键、如何绘制、文字从哪来。
 
@@ -181,7 +181,17 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 2. **三个包的键集合必须完全一致。** `python tools\check_i18n.py` 会逐包对比键集合，并检查脚本里引用的每个键是否都存在、有没有定义了却没人用的键。
 3. **语言名称本身不翻译。** `i18n\names.txt` 里固定写「简体中文 / 繁體中文 / English」，每个都用母语书写——这样无论当前界面是哪种语言，用户都能认出自己的母语选项。
 
-**切换流程**：主菜单按 `L` → 选中语言 → `i18n.bat :Switch` 重载语言包 → 重画当前页 → 把选择写进 `data\config.txt` → 返回主菜单时重新取一遍 `L_*`，全站跟着变。下次启动自动沿用上次的选择；读不到配置就回落到 `zh-CN`。
+**切换流程**：主菜单按 `L` → 选中语言 → `i18n.bat :Switch` 重载语言包 → 重画当前页 → 把选择写进 `data\config.txt` → 返回主菜单时重新取一遍 `L_*`，全站跟着变。下次启动自动沿用上次的选择。
+
+**首次启动（没有 `data\config.txt`）**：`i18n.bat :Init` 调 `:Detect`，读当前用户的 `HKCU\Control Panel\International`——先 `LocaleName`（Vista 及以后，如 `zh-CN`、`en-US`），读不到再读 `sLanguage`（XP/2003，如 `CHS`、`ENU`，Win10 仍在写）。映射规则：
+
+| 系统语言 | 使用 |
+|---|---|
+| `zh-CN` `zh-SG` `zh-Hans` `CHS` | 简体中文 |
+| `zh-TW` `zh-HK` `zh-MO` `zh-Hant` `CHT` | 繁體中文 |
+| 其它一切（含 `en-US`、`ja-JP`、读不到） | English |
+
+也就是说，**只有中文有对应包；任何别的语言都用英文**，而不是猜一个最接近的。检测结果不写回 `data\config.txt`——那不是用户的选择；等用户在语言菜单里选一次，才会落盘。测试时可以用环境变量 `IT_LOCALE` 跳过注册表读取，直接给 `:Detect` 一个值（如 `set IT_LOCALE=ja-JP`）。
 
 **加一种语言**：复制 `i18n\en.txt` 为 `i18n\xx.txt` 翻译值、在 `i18n\names.txt` 加一行母语名称、在 `modules\language.bat` 加一个菜单项（并给三个包各补一个 `L_LG_*` 说明键）。不需要改动任何其它文件。
 
@@ -460,6 +470,7 @@ ITToolBox.bat < nul
 - `IT_QUICK_CONFIRM=Y`：代答蓝屏的确认问题，供无头回归使用
 - `IT_QUICK_PATH=路径`：代填「运行指定程序」的路径输入框
 - 提权相关的测试钩子：`IT_ELEV_DRYRUN=1` 只打印方法链与将要执行的计划、不真的执行；`IT_ELEV_NOPS=1` 跳过 PowerShell 那条，直接走脚本宿主；`IT_ELEV_PSX=路径` / `IT_ELEV_CS=路径` / `IT_SYS_SCHT=路径` 把 `powershell.exe` / `cscript.exe` / `schtasks.exe` 换成替身，配合返回码即可无人值守跑完"ps1 成功 / 回退脚本 / 用户取消 1223 / XP 交棒"，以及 SYSTEM 的"cmd 成功 / 退 WSH / 全失败 / 超时无结果"诸分支；`IT_ELEV_HIDDEN=1` 让宿主用隐藏窗口加 `/c` 启动；`IT_SYS_WAIT=次数` 把 SYSTEM 的等待从 60 秒改短，测试时不必真等；`IT_SYS_YES=1` 跳过 SYSTEM 与 TrustedInstaller 的危险提示与倒计时（仅供无人值守测试；TrustedInstaller 是两页都要跳过）；`IT_ELEV_WAIT=次数` 把提权命令的等待从 60 秒改短。SYSTEM 与 `:RunElevated` 在非管理员时都会自己借令牌：把 `IT_ELEV_PSX` 指向替身，替身会被递上 `IT_ELEV_CONS`（那个 job 文件）和 `IT_ELEV_HIDDEN=1`，替身把 job `call` 一遍就等同于隐藏窗口跑完，整条借用路径（输出回传、退出码、1223）无需真提权即可验证。
+- `IT_LOCALE=值`：跳过注册表读取，直接给语言检测一个系统语言（`zh-TW`、`en-US`、`CHS` 等）。只在没有 `data\config.txt` 时起作用，用来验证映射表而不改本机区域设置。
 - `tools\fakereg\`：`reg.exe` 的替身。把该目录放到 `PATH` 最前面，两个开关页就能在完全不碰真实注册表的情况下跑通读写。状态存在同目录的 `state.txt`（`HideFileExt 0x1` / `Hidden 0x2` 这种格式），该文件由 `reg.cmd` 在缺失时自动按默认值生成，并且不进仓库，所以测试跑完不会把工作区弄脏
 
 内置回归脚本：
