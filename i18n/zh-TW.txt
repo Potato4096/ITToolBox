@@ -550,5 +550,4 @@ L_EL_TI_9=免責聲明：本功能按「現狀」提供，使用後果由操作者承擔，本工具箱不承擔責
 L_EL_TI_WHAT=即將開啟
 L_EL_TI_SHOW=TrustedInstaller 權限的命令提示字元（目前桌面）
 L_EL_TI_ASK=是否確認以 TrustedInstaller 權限開啟視窗？[Y/N]
-L_EL_TI_STEP=本工具的 TrustedInstaller 引導指令碼（以 SYSTEM 身分執行）
 L_EL_SLOW=已請求提權，但一分鐘內沒有回音；命令可能還在執行，稍後可用輸出或結果確認

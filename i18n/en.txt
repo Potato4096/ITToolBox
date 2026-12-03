@@ -536,5 +536,4 @@ L_EL_TI_9=Disclaimer: provided as is; the outcome is the operator's, not ours.
 L_EL_TI_WHAT=About to open
 L_EL_TI_SHOW=a TrustedInstaller command prompt on this desktop
 L_EL_TI_ASK=Confirm opening a console with TrustedInstaller rights? [Y/N]
-L_EL_TI_STEP=this tool's TrustedInstaller bootstrap script, run as SYSTEM
 L_EL_SLOW=Elevation was requested but nothing came back within a minute; the command may still be running

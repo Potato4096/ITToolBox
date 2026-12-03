@@ -568,19 +568,14 @@ rem until both are through.
 call :TIConfirm
 if errorlevel 1 exit /b 1223
 
-rem The SYSTEM page prints the command it is about to run. Here that command
-rem is a script launcher with three arguments - past eighty columns and no
-rem use to anybody reading it. One line saying what the step is for is the
-rem honest version of the same fact.
-set "IT_SYS_SHOW=%L_EL_TI_STEP%"
-
+rem The SYSTEM page prints the command line it is about to run, verbatim -
+rem the whole powershell call with its arguments. It is long enough to wrap
+rem in an eighty column console, and that is fine: a notice that paraphrases
+rem the command is asking the user to trust the summary instead of the line
+rem that actually runs. What is shown and what is executed are the same
+rem string, so there is nothing here to leave behind either.
 call :RunAsSystem
-rem Spent here on purpose: a leftover would send the line above onto the next
-rem plain SYSTEM run, which is the one mistake a shared routine invites. The
-rem answer is kept in RC because set does not preserve it.
-set "RC=%errorlevel%"
-set "IT_SYS_SHOW="
-exit /b %RC%
+exit /b %errorlevel%
 
 rem Registering a SYSTEM task is an administrative act, so a standard user
 rem cannot reach the scheduler at all. What is missing is not a console -
@@ -694,7 +689,6 @@ echo   [dry-run] chain: schtasks ^> vbs
 echo   [dry-run] task=%IT_SYS_TASK%
 echo   [dry-run] action=cmd /c (short name of) %IT_SYS_RUN%
 echo   [dry-run] command=%IT_SYS_CMD%
-echo   [dry-run] wanted=%IT_SYS_SHOW%
 echo   [dry-run] cwd="%IT_ADV_CWD%"
 echo   [dry-run] job=%IT_SYS_OPFILE%
 echo   [dry-run] confirm=%IT_SYS_YES% (empty means: warning + 5s wait, then ask)
@@ -811,8 +805,12 @@ echo.
 echo   %L_EL_TI_9%
 rem The tail is the one part that is the same work on both pages - the target
 rem line, the countdown and the question - so it is written once, below.
+rem IT_SYS_CMD is set from IT_ELEV_CMD here because :SysPrep has not run yet:
+rem this page comes before the SYSTEM entry, and the line it must show is the
+rem command that entry is going to run - the same string, not a description.
 set "IT_SYS_LABEL=%L_EL_TI_WHAT%"
 set "IT_SYS_SHOW=%L_EL_TI_SHOW%"
+set "IT_SYS_CMD=%IT_ELEV_CMD%"
 set "IT_SYS_ASKKEY=%L_EL_TI_ASK%"
 goto :SysConfirmAsk
 
@@ -850,17 +848,12 @@ rem The tail both notices share. They differ in what they say, not in how an
 rem answer is read, so the "only y means yes" rule is written here once: a
 rem second copy of it is a second place for the two pages to drift apart.
 rem
-rem IT_SYS_LABEL and IT_SYS_SHOW are what the page above left behind. Both
+rem IT_SYS_LABEL and IT_SYS_ASKKEY are what the page above left behind. Both
 rem are set inside its setlocal, so they are gone again once the answer is
 rem in and cannot colour the notice that follows.
 :SysConfirmAsk
 echo.
-echo   %C_NAME%%IT_SYS_LABEL%%C_RST%
-rem The second line is the target: normally the command itself, which is the
-rem truth on a SYSTEM run. A caller may replace it with one readable line
-rem when the command is a launcher whose arguments would wrap (see
-rem :RunAsTrustedInstaller); the real command is still what gets run.
-if defined IT_SYS_SHOW (echo     %IT_SYS_SHOW%) else (echo     %IT_SYS_CMD%)
+call :ConfirmLine
 echo.
 <nul set /p "=%L_EL_SYS_WAIT% "
 rem The trailing space is inside the quotes on purpose: set /p keeps it, so
@@ -885,6 +878,29 @@ exit /b 1
 endlocal
 exit /b 0
 
+rem The target line: a label, then the command exactly as it will run.
+rem
+rem Delayed expansion is opened just for these two echoes, and both values go
+rem out as !name! rather than %name%. A command may carry & or > or | - the
+rem README tells modules to join several administrator actions with & - and
+rem expanding it the ordinary way would let cmd read those as syntax: the
+rem page would cut the line in half, or run the rest of it right there. A
+rem value expanded lazily is pasted in after the line has been parsed, so it
+rem prints as text. The price is the one the README already states: a
+rem command must not contain !, because that would be eaten instead.
+rem
+rem The line is printed whole even when it wraps in an eighty column console.
+rem A summary would read better, but it would also be a second description of
+rem the command that nobody verifies against the first - and the user would
+rem be agreeing to the summary.
+:ConfirmLine
+setlocal EnableDelayedExpansion
+echo   !C_NAME!!IT_SYS_LABEL!!C_RST!
+if defined IT_SYS_SHOW echo     !IT_SYS_SHOW!
+echo     !IT_SYS_CMD!
+endlocal
+exit /b 0
+
 rem ------------------------------------------------------------ sys helpers
 rem The plan: one command, one task name, two result files. Decided once, so
 rem every method reads the same plan and the wait looks in the same place.
@@ -895,6 +911,10 @@ rem The label over the target line on the SYSTEM notice. Fixed now that the
 rem TrustedInstaller page keeps its own label: this one always says "the
 rem command", because on every other entry that is what the line holds.
 set "IT_SYS_LABEL=%L_EL_SYS_CMD%"
+rem A TrustedInstaller run leaves IT_SYS_SHOW behind for the page it draws
+rem itself; that page is over by the time this runs, but a value that survived
+rem an early exit would print a description above someone else's command.
+set "IT_SYS_SHOW="
 set "IT_SYS_TASK=ITToolBox_System"
 rem %SystemRoot%\Temp and not %TEMP%, though the reason has got smaller: the
 rem paths no longer travel inside the task action, only the runner's short
