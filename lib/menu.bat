@@ -38,6 +38,11 @@ rem in, so a highlight would just mislead.
 set "IT_DRAWSEL=%IT_SEL%"
 if /i not "%IT_KEYMODE%"=="keys" set "IT_DRAWSEL=0"
 call "%~dp0ui.bat" :Draw %IT_DRAWSEL%
+
+rem The read is a label of its own so a key that is deliberately ignored can
+rem go straight back to it. Redrawing for such a key would flash the screen
+rem and change nothing, which reads as "the tool did something".
+:Read
 call "%~dp0input.bat" :Read
 set "K=!IT_KEY!"
 
@@ -58,7 +63,14 @@ if /i "!K!"=="PGDN" (set "IT_SEL=%IT_CNT%" & goto :Loop)
 
 if /i "!K!"=="ENTER" (set "IT_RESULT=OK"   & goto :Done)
 if /i "!K!"=="ESC"   (set "IT_RESULT=BACK" & goto :Done)
-if /i "!K!"=="LEFT"  (set "IT_RESULT=BACK" & goto :Done)
+rem Left means "one level up", and on the main menu there is no level above
+rem it: quitting the whole tool because a hand brushed the arrow key is not
+rem something the user asked for. IT_MENU_MAIN is set by the entry script
+rem for the top level only, so this stays a back key on every submenu.
+if /i "!K!"=="LEFT" (
+    if defined IT_MENU_MAIN goto :Read
+    set "IT_RESULT=BACK" & goto :Done
+)
 if /i "!K!"=="QUIT"  (set "IT_RESULT=BACK" & goto :Done)
 
 rem Direct pick: D1-D11, the number is the menu index, not the key glyph

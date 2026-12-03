@@ -47,29 +47,48 @@ set "S=%IT_MENU_SEL%"
 if "%S%"=="6" goto :EOF
 goto :ACT_%S%
 
+rem ---------------------------------------------------------------- listing
+rem Both lookups now work on a folder the user names, not on wherever the
+rem tool happens to be started from: the working directory of a double
+rem click is the tool's own folder, which is never the folder a teacher
+rem wants to count. Nothing is remembered between the two - each asks.
 :ACT_1
 call "%IT_LIB%\ui.bat" :Header "%L_FS_TITLE% / %L_FS_1N%"
+call :AskDir
+if not errorlevel 1 goto :ACT_1_Go
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:ACT_1_Go
 echo.
-echo   %L_FS_DIR%	%CD%
+echo   %L_FS_DIR%	!IT_FS_DIR!
 echo.
-dir /b
+dir /b "!IT_FS_DIR!"
 echo.
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 :ACT_2
 call "%IT_LIB%\ui.bat" :Header "%L_FS_TITLE% / %L_FS_2N%"
+call :AskDir
+if not errorlevel 1 goto :ACT_2_Go
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:ACT_2_Go
 echo.
-echo   %L_FS_DIR%	%CD%
+echo   %L_FS_DIR%	!IT_FS_DIR!
 echo.
 echo   %C_DESC%%L_FS_SCAN%%C_RST%
 echo.
 
 rem dir /s prints one summary after each subdirectory, only the last two
 rem lines are the whole tree. Dump to a temp file first, then roll the
-rem last two non empty lines into _P1 / _P2.
+rem last two non empty lines into _P1 / _P2. The path travels as an
+rem argument instead of a cd, so the page can still print the folder it
+rem just counted and the caller's position is left alone.
 set "DR=%TEMP%\itb_dirsum.txt"
-dir /s /-c > "%DR%" 2>nul
+dir /s /-c "!IT_FS_DIR!" > "%DR%" 2>nul
 set "_P1="
 set "_P2="
 if exist "%DR%" for /f "usebackq delims=" %%a in ("%DR%") do if not "%%a"=="" call :Push "%%a"
@@ -104,6 +123,39 @@ rem value assigned inside a parenthesised block cannot be read back in it.
 :Push
 set "_P1=%_P2%"
 set "_P2=%~1"
+exit /b 0
+
+rem ---------------------------------------------------------------- target
+rem Ask which folder to work on. A bare Enter keeps the current directory,
+rem so the old behaviour is still one keypress away. The answer is turned
+rem into an absolute path here, once: both pages print it and dir reads it,
+rem and a relative path can mean something else by the time the next action
+rem runs. Nothing is stored between the two entries - each asks on its own,
+rem because they are usually looking at different folders.
+rem usage: call :AskDir   -> IT_FS_DIR set; errorlevel 1 = not a folder
+:AskDir
+set "IT_FS_DIR="
+echo.
+<nul set /p "=%L_FS_ASK% "
+set /p "IT_FS_DIR="
+if not defined IT_FS_DIR set "IT_FS_DIR=%CD%"
+rem Quotes off before anything else: Explorer's "Copy as path" and a
+rem drag-and-drop paste both hand over a quoted path, and the quotes would
+rem otherwise travel into dir and into the existence test. This is the one
+rem spot where a path passes through delayed expansion, so a folder whose
+rem name contains ! cannot be addressed - the same limit module commands
+rem already have.
+set "IT_FS_DIR=!IT_FS_DIR:"=!"
+if not defined IT_FS_DIR set "IT_FS_DIR=%CD%"
+rem Then absolute, without touching the disk: for %%~f resolves a relative
+rem path against the current directory, and any later cd would change what
+rem that relative path meant. A bare Enter lands here as the current folder.
+for %%a in ("!IT_FS_DIR!") do set "IT_FS_DIR=%%~fa"
+if not exist "!IT_FS_DIR!\" (
+    echo.
+    echo   %C_ERR%%L_FS_NODIR%%C_RST%
+    exit /b 1
+)
 exit /b 0
 
 :ACT_3
