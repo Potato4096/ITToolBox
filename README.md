@@ -303,7 +303,7 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 
 #### TrustedInstaller：换一个令牌来源
 
-TrustedInstaller 比 SYSTEM 高一层，令牌来源也不同：不是复制自己的，而是复制 `TrustedInstaller.exe` 服务进程的。这段全部在 `elevate-token.ps1 -Account ti` 里：`Start-Service TrustedInstaller` 把服务叫起来，`OpenProcess(0x1000)` 拿句柄，`OpenProcessToken(0x2|0x8|0x1)` 取令牌，`DuplicateTokenEx(0xF01FF, ImpersonationLevel=2, TokenPrimary=1)` 复制成主令牌——之后交给 `elevate-desktop.ps1`，和 SYSTEM 走的是同一段送窗口代码。`SeDebugPrivilege` 在 SYSTEM 下属默认开启，管理员那边是裁剪过的——这就是为什么必须先当 SYSTEM，不能一步到位。
+TrustedInstaller 比 SYSTEM 高一层，令牌来源也不同：不是复制自己的，而是复制 `TrustedInstaller.exe` 服务进程的。这段全部在 `elevate-token.ps1` 的 `Get-ITToken -Account ti` 里：`Start-Service TrustedInstaller` 把服务叫起来，`OpenProcess(0x1000)` 拿句柄，`OpenProcessToken(0x2|0x8|0x1)` 取令牌，`DuplicateTokenEx(0xF01FF, ImpersonationLevel=2, TokenPrimary=1)` 复制成主令牌——之后交给 `elevate-desktop.ps1`，和 SYSTEM 走的是同一段送窗口代码。`SeDebugPrivilege` 在 SYSTEM 下属默认开启，管理员那边是裁剪过的——这就是为什么必须先当 SYSTEM，不能一步到位。
 
 「高级功能 → 4. TrustedInstaller 命令提示符」走 `:RunAsTrustedInstaller`：先出自己那份警示（`[Y/N]`），同意后把 `elevate-desktop.ps1 -Account ti` 交给 `:RunAsSystem`，再出 SYSTEM 那份警示（`[Y/N]`），两次都过了才登记任务。前一份拒绝返回 1223，后一份拒绝也一样——两次都是"什么都没做"。
 
