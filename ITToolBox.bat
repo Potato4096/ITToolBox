@@ -21,10 +21,11 @@ rem    Startup only CHECKS the permission, never asks for elevation and
 rem    never raises UAC. Modules call lib\elevate.bat right before an
 rem    action that needs admin rights, so the jump happens at the moment
 rem    it is needed and not one second earlier.
-rem    That file is an interface being rebuilt one entry at a time: the
-rem    console and SYSTEM entries are in, :RunElevated is not, and the
-rem    command actions that use it still report "not built yet". The call
-rem    sites stay as they are, so the rewrite does not touch a module.
+rem    That file is one interface with three entries: a command run with
+rem    administrator rights (:RunElevated, used by every module that needs
+rem    one), an administrator console, and a command run as SYSTEM. The
+rem    first one runs the command in this window and brings its output and
+rem    answer back, so a module never has to know a jump happened.
 rem
 rem  Compatibility: Windows XP through 11. The arrow key engine is the
 rem  only optional part that needs PowerShell; everything else uses
@@ -50,7 +51,7 @@ if "%IT_ROOT:~-1%"=="\" set "IT_ROOT=%IT_ROOT:~0,-1%"
 set "IT_LIB=%IT_ROOT%\lib"
 set "IT_MOD=%IT_ROOT%\modules"
 set "IT_DATA=%IT_ROOT%\data"
-set "IT_VERSION=0.9.15"
+set "IT_VERSION=0.9.16"
 
 rem ---------------- OS version ----------------
 rem Must run before core.bat: colour support depends on the OS version.

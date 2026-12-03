@@ -141,8 +141,10 @@ goto :EOF
 echo.
 echo   %C_WARN%%L_PW_DENIED%%C_RST%
 echo   %C_DESC%%L_PW_DENIED2%%C_RST%
-call :Ask "%L_PW_ASK_ELEV%"
-if errorlevel 1 goto :Canceled
+rem The action was already confirmed above. Asking again here only repeats
+rem the same question with a different noun; the UAC prompt that follows is
+rem the real confirmation, and it cannot be answered by accident.
+echo   %C_DESC%%L_PW_ELEV_NOW%%C_RST%
 set "IT_ELEV_CMD=shutdown /s /t 3"
 if "%IT_NT5%"=="1" set "IT_ELEV_CMD=shutdown -s -t 3 -f"
 call "%IT_LIB%\elevate.bat" :RunElevated
@@ -179,8 +181,9 @@ goto :EOF
 :NeedElev2
 echo.
 echo   %C_WARN%%L_PW_RB_DENIED%%C_RST%
-call :Ask "%L_PW_ASK_ELEV%"
-if errorlevel 1 goto :Canceled
+rem Same as the shutdown path: confirmed once already, so this asks the
+rem system for the rights instead of asking the user the same question twice.
+echo   %C_DESC%%L_PW_ELEV_NOW%%C_RST%
 set "IT_ELEV_CMD=shutdown /r /t 3"
 if "%IT_NT5%"=="1" set "IT_ELEV_CMD=shutdown -r -t 3 -f"
 call "%IT_LIB%\elevate.bat" :RunElevated

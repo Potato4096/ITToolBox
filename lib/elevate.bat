@@ -25,10 +25,10 @@ rem  token; now it borrows the token itself, runs what it needs to run, and
 rem  finishes in the window it was called from. Nobody is asked to repeat a
 rem  step, and no window appears that the user did not ask for.
 rem
-rem  Rebuild state - filled in one entry at a time, modules never change:
+rem  Rebuild state - all three entries are built now:
+rem    :RunElevated       built   elevated hidden cmd + result files
 rem    :RunAsAdmin        built   elevate-admin.ps1  ->  elevate-admin.vbs
 rem    :RunAsSystem       built   cmd schtasks  ->  elevate-system.vbs
-rem    :RunElevated       not built yet
 rem
 rem  Three entries, not four. There is no "SYSTEM console on the desktop"
 rem  entry here any more: that one needed no jump of its own, it only had to
@@ -71,6 +71,7 @@ rem    IT_ELEVATE_FAKE_ADMIN=1  answer "already elevated" without probing
 rem    IT_ELEV_PSX=<path>   use that file instead of powershell.exe
 rem    IT_ELEV_CS=<path>    use that file instead of cscript.exe
 rem    IT_SYS_WAIT=<passes> how many seconds to wait for a SYSTEM result
+rem    IT_ELEV_WAIT=<passes> how many seconds to wait for an elevated answer
 rem    IT_SYS_YES=1         skip the SYSTEM warning and its countdown (tests)
 rem    IT_ELEV_HIDDEN=1     start the elevated shell hidden, and with /c
 rem  The path overrides exist so a chain can be driven end to end without a
@@ -86,7 +87,7 @@ rem ================================================================
 
 if /i "%~1"==":CheckAdmin"  goto :CheckAdmin
 if /i "%~1"==":Relabel"     goto :Relabel
-if /i "%~1"==":RunElevated" goto :NotBuilt
+if /i "%~1"==":RunElevated" goto :RunElevated
 if /i "%~1"==":RunAsAdmin"  goto :RunAsAdmin
 if /i "%~1"==":RunAsSystem" goto :RunAsSystem
 exit /b 0
@@ -199,6 +200,170 @@ if not defined IT_ELEV_PSX echo   [dry-run] ps1=%IT_ENV_PSX%
 echo   [dry-run] cwd=%IT_ADV_CWD%
 if defined IT_ELEV_CONS echo   [dry-run] console=%IT_ELEV_CONS%
 if defined IT_ELEV_CONS type "%IT_ELEV_CONS%"
+exit /b 0
+
+rem ------------------------------------------------------------ admin command
+rem One command, one administrator token, answer back in this window. This is
+rem the entry every module uses for "an action that needs administrator": it
+rem looks like a plain call, so the menus never show that a jump happened.
+rem
+rem Two shapes, one plan:
+rem
+rem   already administrator   run the file right here. No prompt, no window,
+rem                           the output lands where the user is used to it
+rem   not administrator       borrow a token (the same pair of hosts the
+rem                           console entry uses), run the file in a hidden
+rem                           elevated shell, then read the files it left -
+rem                           output and answer - and print them here
+rem
+rem Why a file and not the command line: the commands these modules send are
+rem chains (netsh ... & netsh ...) and some carry quotes. A command line
+rem would have to survive cmd's own parse twice - once here, once in the
+rem elevated shell - and a file survives it zero times. Same reason the
+rem SYSTEM entry writes one.
+rem
+rem Why the elevated shell is hidden: the point is the command, not a window.
+rem The user still gets one UAC prompt (that is the prompt, there is no way
+rem around it), but no console flashes on screen, and the output comes back
+rem here instead of disappearing with it.
+rem
+rem 1223 means the prompt was dismissed, exactly as in the console entry: the
+rem command did not run.
+:RunElevated
+call :Need
+if not defined IT_ELEV_CMD exit /b 1
+rem Cleared here, not only in :ElevClean: an earlier in-place run that ended
+rem on one of the early exits below would otherwise leave the next call
+rem thinking it should print into this console instead of capturing.
+set "IT_ELEV_SHOW="
+rem The probe inside :ElevPrep can be refused - that is one of its answers, not
+rem an error to show - so its output is discarded here.
+call :ElevPrep 2>nul
+if "%IT_ELEV_DRYRUN%"=="1" goto :ElevDry
+if "%IT_ADMIN%"=="1" goto :ElevHere
+
+rem ---- borrow a token, run hidden, read the answer back
+call :ElevScript
+if not exist "%IT_ELEV_RUN%" exit /b 1
+set "IT_ELEV_HIDDEN=1"
+set "IT_ELEV_JOBFILE=%IT_ELEV_RUN%"
+call :RunAsAdmin
+set "RC=%errorlevel%"
+set "IT_ELEV_HIDDEN="
+set "IT_ELEV_JOBFILE="
+set "IT_ELEV_CONS="
+if "%RC%"=="1223" (set "IT_ELEV_SHOW=" & exit /b 1223)
+if not "%RC%"=="0" (set "IT_ELEV_SHOW=" & exit /b 1)
+
+rem Wait for the answer file, then show what the command printed. The
+rem command may still be running: that is reported, not treated as a
+rem failure - the work was started and nothing about it was refused.
+call :ElevHear
+if errorlevel 1 goto :ElevSlow
+set "IT_ELEV_CODE="
+set /p "IT_ELEV_CODE="<"%IT_ELEV_RC%"
+set "IT_ELEV_CODE=%IT_ELEV_CODE: =%"
+set "IT_ELEV_SIZE=0"
+if exist "%IT_ELEV_OUT%" for %%A in ("%IT_ELEV_OUT%") do set "IT_ELEV_SIZE=%%~zA"
+if not "%IT_ELEV_SIZE%"=="0" type "%IT_ELEV_OUT%"
+call :ElevClean
+if "%IT_ELEV_CODE%"=="0" exit /b 0
+exit /b 1
+
+:ElevSlow
+echo.
+echo   %C_WARN%%L_EL_SLOW%%C_RST%
+exit /b 0
+
+rem Already administrator: the file runs here, output and all, and its exit
+rem code becomes ours. Nothing is hidden and nothing is captured, so this is
+rem also the faster path on the machines where the toolbox was started from
+rem an elevated console to begin with.
+:ElevHere
+set "IT_ELEV_SHOW=1"
+call :ElevScript
+if not exist "%IT_ELEV_RUN%" exit /b 1
+call "%IT_ELEV_RUN%"
+set "RC=%errorlevel%"
+call :ElevClean
+exit /b %RC%
+
+:ElevDry
+echo   [dry-run] admin command
+echo   [dry-run] chain: ps1 ^> vbs (only when the token has to be borrowed)
+echo   [dry-run] command=%IT_ELEV_CMD%
+echo   [dry-run] cwd="%IT_ADV_CWD%"
+echo   [dry-run] user-admin=%IT_ADMIN%
+echo   [dry-run] file=%IT_ELEV_RUN%
+exit /b 0
+
+rem The three paths this entry owns. %SystemRoot%\Temp first for the same
+rem reason the SYSTEM entry uses it, %TEMP% as the fallback - and the fallback
+rem is honest here as well: a result in the wrong place still beats none.
+rem They are removed before the run, never after only: a leftover answer would
+rem be read as this run's answer, which is the one mistake this pattern can
+rem make and not notice.
+:ElevPrep
+set "IT_ELEV_DIR=%SystemRoot%\Temp"
+>"%IT_ELEV_DIR%\itb_elev_probe.tmp" echo x
+if not exist "%IT_ELEV_DIR%\itb_elev_probe.tmp" set "IT_ELEV_DIR=%TEMP%"
+if exist "%IT_ELEV_DIR%\itb_elev_probe.tmp" del /f /q "%IT_ELEV_DIR%\itb_elev_probe.tmp" >nul 2>&1
+if not defined IT_ELEV_DIR set "IT_ELEV_DIR=%TEMP%"
+set "IT_ELEV_RUN=%IT_ELEV_DIR%\itb_elev_run.cmd"
+set "IT_ELEV_OUT=%IT_ELEV_DIR%\itb_elev_out.txt"
+set "IT_ELEV_RC=%IT_ELEV_DIR%\itb_elev_rc.txt"
+if not defined IT_ELEV_WAIT set "IT_ELEV_WAIT=60"
+del /f /q "%IT_ELEV_RUN%" "%IT_ELEV_OUT%" "%IT_ELEV_RC%" >nul 2>&1
+exit /b 0
+
+rem The file: move to the caller's directory, run the command, and say how it
+rem went - in the answer file, because a hidden process has no other voice.
+rem The two shapes differ in one line: captured output when the command runs
+rem behind a hidden window, no redirection when it runs in this console.
+rem
+rem The exit codes exist for the in-place shape; the files exist for the
+rem hidden one. Both are written either way - one extra line in a generated
+rem file is cheaper than two generators to keep in step.
+rem
+rem goto with a label rather than "if errorlevel 1 (...)": the parenthesis
+rem form is fine in a written file, but the label reads the same as well and
+rem cannot be broken by a command that ends in a bracket.
+:ElevScript
+setlocal EnableDelayedExpansion
+>"!IT_ELEV_RUN!" echo @echo off
+>>"!IT_ELEV_RUN!" echo cd /d "!IT_ADV_CWD!"
+if "!IT_ELEV_SHOW!"=="1" (
+    >>"!IT_ELEV_RUN!" echo !IT_ELEV_CMD!
+) else (
+    >>"!IT_ELEV_RUN!" echo ^(!IT_ELEV_CMD!^) ^>"!IT_ELEV_OUT!" 2^>^&1
+)
+>>"!IT_ELEV_RUN!" echo if errorlevel 1 goto itb_elev_fail
+>>"!IT_ELEV_RUN!" echo ^>"!IT_ELEV_RC!" echo 0
+>>"!IT_ELEV_RUN!" echo exit /b 0
+>>"!IT_ELEV_RUN!" echo :itb_elev_fail
+>>"!IT_ELEV_RUN!" echo ^>"!IT_ELEV_RC!" echo 1
+>>"!IT_ELEV_RUN!" echo exit /b 1
+endlocal
+exit /b 0
+
+rem One second per pass, IT_ELEV_WAIT passes: a hidden shell has to raise the
+rem prompt, start, run and write. Anything slower than a minute is not a slow
+rem command but a prompt nobody answered.
+:ElevHear
+set /a IT_ELEV_N=0
+:ElevHearLoop
+if exist "%IT_ELEV_RC%" exit /b 0
+set /a IT_ELEV_N+=1
+if %IT_ELEV_N% GEQ %IT_ELEV_WAIT% exit /b 1
+ping -n 2 127.0.0.1 >nul 2>&1
+goto :ElevHearLoop
+
+rem Three files, all this entry's own. Gone before the next run even if this
+rem one was interrupted: a stale answer is the failure mode that cannot be
+rem noticed later.
+:ElevClean
+del /f /q "%IT_ELEV_RUN%" "%IT_ELEV_OUT%" "%IT_ELEV_RC%" >nul 2>&1
+set "IT_ELEV_SHOW="
 exit /b 0
 
 rem ------------------------------------------------------------ SYSTEM command
@@ -542,6 +707,7 @@ echo   %L_EL_SYS_3%
 echo.
 echo   %L_EL_SYS_4%
 echo   %L_EL_SYS_5%
+echo   %L_EL_SYS_6%
 echo.
 echo   %C_NAME%%L_EL_SYS_CMD%%C_RST%
 echo     %IT_SYS_CMD%
@@ -559,8 +725,9 @@ set "IT_SYS_OK="
 set /p "IT_SYS_OK=%L_EL_SYS_ASK% "
 if /i "%IT_SYS_OK%"=="y" goto :SysConfirmYes
 if /i "%IT_SYS_OK%"=="yes" goto :SysConfirmYes
-echo.
-echo   %C_WARN%%L_EL_SYS_NO%%C_RST%
+rem No message here: every caller already has a page for 1223 and prints it
+rem on its own blank line. Two sentences saying "nothing happened" in a row
+rem read like a fault, and the second one is the more useful of the two.
 endlocal
 exit /b 1
 
@@ -678,14 +845,3 @@ if not defined IT_ADV_CWD set "IT_ADV_CWD=%CD%"
 if not defined IT_ADV_CWD set "IT_ADV_CWD=%SystemRoot%"
 if not exist "%IT_ADV_CWD%" set "IT_ADV_CWD=%SystemRoot%"
 exit /b 0
-
-rem ------------------------------------------------------------ not built
-rem One exit for every entry still waiting for its engine, so the day it
-rem lands there is exactly one place that stops returning here. The command
-rem itself is deliberately left untouched in IT_ELEV_CMD: the rewrite reads
-rem it from the environment, and dropping it here would hide a caller bug.
-:NotBuilt
-call :Need
-echo.
-echo   %C_ERR%%L_EL_TODO%%C_RST%
-exit /b 1
