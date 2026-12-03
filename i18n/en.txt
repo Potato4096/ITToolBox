@@ -533,7 +533,5 @@ L_EL_TI_6=Risk: a command typed there can permanently damage system components, 
 L_EL_TI_7=updates and repair, lose data, or leave Windows unable to start. Permanent.
 L_EL_TI_8=Type N to stop; the damage above does not undo.
 L_EL_TI_9=Disclaimer: provided as is; the outcome is the operator's, not ours.
-L_EL_TI_WHAT=About to open
-L_EL_TI_SHOW=a TrustedInstaller command prompt on this desktop
 L_EL_TI_ASK=Confirm opening a console with TrustedInstaller rights? [Y/N]
 L_EL_SLOW=Elevation was requested but nothing came back within a minute; the command may still be running

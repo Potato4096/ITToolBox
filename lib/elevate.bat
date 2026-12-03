@@ -780,7 +780,7 @@ rem both notices instead of quietly testing only the second.
 if "%IT_SYS_YES%"=="1" exit /b 0
 if "%IT_ELEV_DRYRUN%"=="1" (
     echo   [dry-run] warning 1 of 2: TrustedInstaller
-    echo   [dry-run] target=%L_EL_TI_SHOW%
+    echo   [dry-run] command=%IT_ELEV_CMD%
     exit /b 0
 )
 setlocal DisableDelayedExpansion
@@ -808,8 +808,11 @@ rem line, the countdown and the question - so it is written once, below.
 rem IT_SYS_CMD is set from IT_ELEV_CMD here because :SysPrep has not run yet:
 rem this page comes before the SYSTEM entry, and the line it must show is the
 rem command that entry is going to run - the same string, not a description.
-set "IT_SYS_LABEL=%L_EL_TI_WHAT%"
-set "IT_SYS_SHOW=%L_EL_TI_SHOW%"
+rem The target line names the account, because that is what this command does:
+rem it runs as SYSTEM. Both pages say so, and rightly - both pages run the
+rem same command. The console it goes on to open is the outcome of that
+rem command, not the command, so this page does not claim it either.
+set "IT_SYS_LABEL=%L_EL_SYS_CMD%"
 set "IT_SYS_CMD=%IT_ELEV_CMD%"
 set "IT_SYS_ASKKEY=%L_EL_TI_ASK%"
 goto :SysConfirmAsk
@@ -896,7 +899,6 @@ rem be agreeing to the summary.
 :ConfirmLine
 setlocal EnableDelayedExpansion
 echo   !C_NAME!!IT_SYS_LABEL!!C_RST!
-if defined IT_SYS_SHOW echo     !IT_SYS_SHOW!
 echo     !IT_SYS_CMD!
 endlocal
 exit /b 0
@@ -911,10 +913,6 @@ rem The label over the target line on the SYSTEM notice. Fixed now that the
 rem TrustedInstaller page keeps its own label: this one always says "the
 rem command", because on every other entry that is what the line holds.
 set "IT_SYS_LABEL=%L_EL_SYS_CMD%"
-rem A TrustedInstaller run leaves IT_SYS_SHOW behind for the page it draws
-rem itself; that page is over by the time this runs, but a value that survived
-rem an early exit would print a description above someone else's command.
-set "IT_SYS_SHOW="
 set "IT_SYS_TASK=ITToolBox_System"
 rem %SystemRoot%\Temp and not %TEMP%, though the reason has got smaller: the
 rem paths no longer travel inside the task action, only the runner's short
