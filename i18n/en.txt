@@ -261,6 +261,16 @@ L_NW_MAC=MAC address
 L_NW_NOTE=With several adapters, match the adapter name when filling in records
 L_NW_HOSTT=Common targets: the gateway, a school server, or www.baidu.com
 L_NW_HOST=Host name or IP (Enter to cancel): 
+L_NW_PORTNOTE=Type a host and a port for a single TCP connect test (1.5 s timeout)
+L_NW_PORT=Port (e.g. 80, 443, 3389):
+L_NW_TARGET=Target
+L_NW_PROBING=Connecting, please wait...
+L_NW_OPEN=Port open, connection accepted
+L_NW_CLOSED=Port closed (connection refused)
+L_NW_TIMEOUT=Timed out, no answer (possibly dropped by a firewall)
+L_NW_PFAIL=No result, check the host name and the network
+L_NW_BAD=Host name or port format is not valid
+L_NW_NPS=This machine has no PowerShell, so the port cannot be probed
 ; ---------------- files module ----------------
 L_FS_TITLE=Files
 L_FS_HINT=List and total a folder you pick, plus Explorer display options
@@ -508,6 +518,17 @@ L_I_UNIT=
 L_FS_FCOUNT=Files
 L_FS_FSIZE=Total size
 L_FS_DCOUNT=Folders
+L_FS_RN_NOTE=Renames this folder only, not subfolders, and never the extension; leave the replacement empty to delete the text
+L_FS_RN_OLD=Text to replace
+L_FS_RN_NEW=Replace with (empty = delete)
+L_FS_RN_EMPTY=The text to replace cannot be empty
+L_FS_RN_NONE=No file name in this folder contains that text
+L_FS_RN_COUNT=To rename
+L_FS_RN_SKIP=Skipped (target name already exists)
+L_FS_RN_MORE=... showing the first 20 only
+L_FS_RN_ASK=Rename these files
+L_FS_RN_DONE=Renamed
+L_FS_RN_FAIL=Failed (file may be in use)
 L_FS_UNIT=
 ; ---- native language names, identical in every pack ----
 

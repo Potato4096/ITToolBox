@@ -271,6 +271,16 @@ L_NW_MAC=MAC 地址
 L_NW_NOTE=多网卡时，请按网卡名称对应上方地址填写登记信息
 L_NW_HOSTT=常用目标：网关地址、学校服务器 IP、或者 www.baidu.com
 L_NW_HOST=请输入主机名或 IP（直接回车取消）：
+L_NW_PORTNOTE=输入目标主机与端口，做一次 TCP 连接测试（1.5 秒超时）
+L_NW_PORT=端口（如 80、443、3389）：
+L_NW_TARGET=目标
+L_NW_PROBING=正在连接，请稍候...
+L_NW_OPEN=端口开放，可以连接
+L_NW_CLOSED=端口关闭（对方拒绝连接）
+L_NW_TIMEOUT=超时，没有响应（可能是防火墙丢弃）
+L_NW_PFAIL=没有拿到结果，请检查主机名与网络
+L_NW_BAD=主机名或端口格式不对
+L_NW_NPS=这台机器没有 PowerShell，无法探测端口
 
 ; ---------------- 文件工具模块 ----------------
 L_FS_TITLE=文件工具
@@ -524,6 +534,17 @@ L_I_UNIT=个
 L_FS_FCOUNT=文件数
 L_FS_FSIZE=总大小
 L_FS_DCOUNT=目录数
+L_FS_RN_NOTE=只改这一层的文件名，不改子目录，也不动扩展名；替换为留空表示删掉那段文字
+L_FS_RN_OLD=要替换的文字
+L_FS_RN_NEW=替换为（留空表示删除）
+L_FS_RN_EMPTY=要替换的文字不能为空
+L_FS_RN_NONE=这个目录里没有文件名包含这段文字
+L_FS_RN_COUNT=待改名
+L_FS_RN_SKIP=跳过（目标名已存在）
+L_FS_RN_MORE=…… 只列出前 20 个
+L_FS_RN_ASK=确认执行改名
+L_FS_RN_DONE=已改名
+L_FS_RN_FAIL=失败（文件可能被占用）
 L_FS_UNIT=个
 ; ---- native language names, identical in every pack ----
 

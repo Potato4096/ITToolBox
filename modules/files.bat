@@ -134,10 +134,15 @@ rem runs. Nothing is stored between the two entries - each asks on its own,
 rem because they are usually looking at different folders.
 rem usage: call :AskDir   -> IT_FS_DIR set; errorlevel 1 = not a folder
 :AskDir
-set "IT_FS_DIR="
+rem A prepared value skips the prompt. Only the regression runs use it: the
+rem entry script runs chcp through for /f, which consumes a redirected
+rem stdin, so "tool < answers.txt" cannot reach this prompt at all.
+set "IT_FS_DIR=%IT_FS_DIRIN%"
+if defined IT_FS_DIR goto :AskDir_Check
 echo.
 <nul set /p "=%L_FS_ASK% "
 set /p "IT_FS_DIR="
+:AskDir_Check
 if not defined IT_FS_DIR set "IT_FS_DIR=%CD%"
 rem Quotes off before anything else: Explorer's "Copy as path" and a
 rem drag-and-drop paste both hand over a quoted path, and the quotes would
@@ -158,10 +163,139 @@ if not exist "!IT_FS_DIR!\" (
 )
 exit /b 0
 
+rem ------------------------------------------------------- batch rename
+rem Replaces a literal piece of text inside the name part of every file in
+rem the folder. The extension is deliberately left alone: renaming "new
+rem text document" to "homework" must not turn .txt into something else.
+rem One level only - dir /b /a-d without /s - because a recursive rename
+rem is far too easy to fire by accident in a classroom.
+rem
+rem The same helper walks the folder twice. The first pass is a dry run that
+rem only counts and prints; nothing is touched until an explicit yes, and
+rem the second pass repeats the exact same mapping. Conflicts (the target
+rem name is already there) are counted as skipped in both passes and never
+rem overwrite anything.
+rem
+rem Limit: the text being replaced travels through delayed expansion, so a
+rem name containing ! or a pattern containing ! / " cannot be handled. The
+rem same limit already applies to folder names in :AskDir.
 :ACT_3
 call "%IT_LIB%\ui.bat" :Header "%L_FS_TITLE% / %L_FS_3N%"
-call "%IT_LIB%\core.bat" :NotReady
+call :AskDir
+if not errorlevel 1 goto :ACT_3_Ask
+call "%IT_LIB%\core.bat" :Wait
 goto :Main
+
+:ACT_3_Ask
+echo.
+echo   %C_DESC%%L_FS_RN_NOTE%%C_RST%
+echo.
+rem The two texts come from IT_RN_OLDIN / IT_RN_NEWIN when set, for the
+rem same reason as the folder above: a redirected stdin is unusable here.
+set "RN_OLD=%IT_RN_OLDIN%"
+if defined RN_OLD goto :ACT_3_HaveOld
+<nul set /p "=%L_FS_RN_OLD%: "
+set /p "RN_OLD="
+if not defined RN_OLD goto :ACT_3_Empty
+:ACT_3_HaveOld
+set "RN_NEW=%IT_RN_NEWIN%"
+if defined IT_RN_NEWIN goto :ACT_3_HaveNew
+<nul set /p "=%L_FS_RN_NEW%: "
+set "RN_NEW="
+set /p "RN_NEW="
+:ACT_3_HaveNew
+
+set "RN_HIT=0"
+set "RN_SKIP=0"
+set "RN_FAIL=0"
+set "RN_LINES=0"
+set "RN_MORE="
+set "RN_EXEC="
+echo.
+for /f "delims=" %%f in ('dir /b /a-d "!IT_FS_DIR!" 2^>nul') do call :RN_One "%%f"
+if "%RN_HIT%"=="0" goto :ACT_3_None
+
+echo.
+echo   %L_FS_RN_COUNT%	%RN_HIT%
+if not "%RN_SKIP%"=="0" echo   %L_FS_RN_SKIP%	%RN_SKIP%
+echo.
+call :AskYN "%L_FS_RN_ASK%"
+if errorlevel 1 goto :ACT_3_End
+
+rem Second pass: same mapping, now actually renaming. Counters restart so
+rem the numbers printed below describe what happened, not what was planned.
+set "RN_HIT=0"
+set "RN_SKIP=0"
+set "RN_FAIL=0"
+set "RN_LINES=0"
+set "RN_MORE="
+set "RN_EXEC=1"
+for /f "delims=" %%f in ('dir /b /a-d "!IT_FS_DIR!" 2^>nul') do call :RN_One "%%f"
+echo.
+echo   %L_FS_RN_DONE%	%RN_HIT%
+if not "%RN_FAIL%"=="0" echo   %L_FS_RN_FAIL%	%RN_FAIL%
+if not "%RN_SKIP%"=="0" echo   %L_FS_RN_SKIP%	%RN_SKIP%
+goto :ACT_3_End
+
+:ACT_3_Empty
+echo.
+echo   %C_ERR%%L_FS_RN_EMPTY%%C_RST%
+goto :ACT_3_End
+
+:ACT_3_None
+echo.
+echo   %C_WARN%%L_FS_RN_NONE%%C_RST%
+
+:ACT_3_End
+echo.
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+rem One file: map the name, count it, and either show or perform the move.
+rem %~n1 / %~x1 split the name from the extension without touching the
+rem disk, so the replacement can never leak into the suffix.
+rem usage: call :RN_One "file name.ext"
+:RN_One
+set "OF=%~1"
+set "BN=%~n1"
+set "EX=%~x1"
+rem No hit: the text is not in the name part.
+if "!BN:%RN_OLD%=!"=="!BN!" exit /b 0
+set "NN=!BN:%RN_OLD%=%RN_NEW%!"
+rem The replacement produced the same name (empty new text over a text
+rem that is not there is already covered above); nothing to do.
+if /i "!NN!"=="!BN!" exit /b 0
+rem Never overwrite: an existing target is skipped and reported.
+if exist "!IT_FS_DIR!\!NN!%EX%" (
+    set /a RN_SKIP+=1
+    exit /b 0
+)
+if defined RN_EXEC (
+    ren "!IT_FS_DIR!\!OF!" "!NN!%EX%" >nul 2>&1
+    if errorlevel 1 (
+        set /a RN_FAIL+=1
+    ) else (
+        set /a RN_HIT+=1
+    )
+    exit /b 0
+)
+set /a RN_HIT+=1
+rem The preview stops after 20 lines; a folder with 300 files must not
+rem scroll the count and the question off the screen. Both the limit test
+rem and the echo stay outside a parenthesised block: a name such as
+rem "notes (2).txt" carries a closing bracket that would end the block
+rem early and turn the rest of the line into a syntax error.
+if !RN_LINES! geq 20 goto :RN_More
+echo   !OF!  -^>  !NN!%EX%
+set /a RN_LINES+=1
+exit /b 0
+
+:RN_More
+if not defined RN_MORE (
+    set "RN_MORE=1"
+    echo   %C_DESC%%L_FS_RN_MORE%%C_RST%
+)
+exit /b 0
 
 rem ---------------------------------------------------------------- display
 rem Both items only ever turn a switch ON. The menu reads "show ...", so the
