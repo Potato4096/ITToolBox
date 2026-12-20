@@ -74,6 +74,7 @@ rem ================================================================ 2
 :ACT_2
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_2N%"
 echo.
+if "%IT_ENV_SAFE%"=="1" goto :SafeMode
 echo   %C_DESC%%L_AD_2D%%C_RST%
 if not "%IT_ADMIN%"=="1" echo   %C_WARN%%L_AD_WILLELEV%%C_RST%
 if not defined IT_ADV_CWD set "IT_ADV_CWD=%CD%"
@@ -102,6 +103,7 @@ rem ================================================================ 3
 :ACT_3
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_3N%"
 echo.
+if "%IT_ENV_SAFE%"=="1" goto :SafeMode
 echo   %C_DESC%%L_AD_3D%%C_RST%
 if not "%IT_ADMIN%"=="1" echo   %C_WARN%%L_AD_WILLELEV%%C_RST%
 echo.
@@ -132,6 +134,7 @@ rem ================================================================ 4
 :ACT_4
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_4N%"
 echo.
+if "%IT_ENV_SAFE%"=="1" goto :SafeMode
 echo   %C_DESC%%L_AD_4D%%C_RST%
 if not "%IT_ADMIN%"=="1" echo   %C_WARN%%L_AD_WILLELEV%%C_RST%
 echo.
@@ -167,6 +170,17 @@ echo   %C_NAME%%L_AD_E_TI%%C_RST%
 if "%IT_ENV_TI%"=="1" echo     %L_AD_V_YES%
 if not "%IT_ENV_TI%"=="1" echo     %L_AD_V_NO%
 echo.
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+rem Safe mode: the scheduler is not running, so SYSTEM and TrustedInstaller
+rem cannot be reached at all. Say that here, before any warning or prompt,
+rem instead of letting schtasks fail with its RPC 1707 wording ("the network
+rem address is invalid"), which reads like the tool wants a network.
+:SafeMode
+echo.
+echo   %C_WARN%%L_AD_SAFE1%%C_RST%
+echo   %L_AD_SAFE2%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 

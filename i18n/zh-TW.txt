@@ -439,6 +439,8 @@ L_AD_5N=提權環境自檢
 L_AD_5D=查看系統版本、目前權限與 PowerShell 狀態
 L_AD_OPEN=已送出，稍候會開啟新視窗
 L_AD_FAIL=操作未完成
+L_AD_SAFE1=目前是安全模式：工作排程器服務不會執行，無法登錄 SYSTEM 工作。
+L_AD_SAFE2=SYSTEM 與 TrustedInstaller 的入口此時都不能用，請正常啟動 Windows 後再試。
 L_AD_NOSYS=本機缺少可用的提權元件（PowerShell、指令碼主機或工作排程器被移除或被群組原則停用），此入口無法使用
 L_AD_CMD_DIR=工作目錄
 L_AD_CMD_TIP=輸入要執行的命令，直接按 Enter = whoami /user（確認目前身分）

@@ -433,8 +433,19 @@ rem without leaving a way back, nothing here starts until the user has been
 rem shown what that means and has said yes: see :SysConfirm. The gate sits on
 rem this entry, not in the modules, so both callers inherit it and a third
 rem one cannot forget it.
+rem  Safe mode is the one environment where the bridge itself is gone: the
+rem  Task Scheduler service does not run there, so no entry below can
+rem  register a SYSTEM task. Answer 2 ("not available here") before the
+rem  warning and before any files are written; the module that called has
+rem  already shown the safe-mode page, so nothing is printed here.
+rem
+rem  The error schtasks would have produced in that state is 1707, which
+rem  Windows renders as "the network address is invalid" - an RPC endpoint
+rem  answer, not a demand for a network connection. Nothing in this layer
+rem  opens a socket.
 :RunAsSystem
 call :Need
+if "%IT_ENV_SAFE%"=="1" exit /b 2
 call :SysPrep
 if "%IT_ELEV_DRYRUN%"=="1" goto :SysDry
 
@@ -549,6 +560,7 @@ rem stack), a stripped image may have lost it, and without a script host
 rem there is no engine for the copy at all.
 :RunAsTrustedInstaller
 call :Need
+if "%IT_ENV_SAFE%"=="1" exit /b 2
 if "%IT_NT5%"=="1" exit /b 2
 if not "%IT_ENV_TI%"=="1" exit /b 2
 if not "%IT_ENV_PS%"=="1" exit /b 2

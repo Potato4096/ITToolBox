@@ -18,6 +18,7 @@ rem    IT_ENV_PSVER          2 / 3 / 4 / 5 (Probe)
 rem    IT_ENV_PSLANG         FullLanguage / ConstrainedLanguage (Probe)
 rem    IT_ENV_TI=1/0         TrustedInstaller service exists (Vista+)
 rem    IT_ENV_TIX            full path to it
+rem    IT_ENV_SAFE=1/0       booted in safe mode (Task Scheduler is off)
 rem
 rem  Must stay pure ASCII: see the encoding note in ITToolBox.bat.
 rem ================================================================
@@ -33,6 +34,19 @@ if not defined IT_OS_MAJOR call "%~dp0os.bat" :Init
 set "IT_ENV_PSX=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 set "IT_ENV_PS=0"
 if exist "%IT_ENV_PSX%" set "IT_ENV_PS=1"
+
+rem Safe mode. The Task Scheduler service does not run there, and a SYSTEM
+rem task is the only bridge a batch file has to SYSTEM - so no SYSTEM or
+rem TrustedInstaller entry can work for the whole session. Two markers: the
+rem loader sets SAFEBOOT_OPTION, and writes OptionValue under this key.
+rem Neither is about a network adapter: when schtasks complains about an
+rem invalid network address in this state, that is RPC error 1707 from a
+rem scheduler endpoint that is not there, not a request to get online.
+set "IT_ENV_SAFE=0"
+if defined SAFEBOOT_OPTION set "IT_ENV_SAFE=1"
+if not "%IT_ENV_SAFE%"=="1" (
+    reg query "HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Option" /v OptionValue >nul 2>&1 && set "IT_ENV_SAFE=1"
+)
 
 rem The service appeared with Vista; its presence is a better test than the
 rem version number, because a stripped image can lack it on a new build.
