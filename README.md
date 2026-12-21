@@ -29,7 +29,7 @@
 
 需要管理员权限的动作（结束进程、改防火墙、关机重启、启用休眠）统一经 `lib\elevate.bat` 执行，**不是管理员时自己提权**：执行前弹一次 UAC 确认，确认后命令在后台以管理员身份跑完，输出和结果回到本窗口——不换窗口、不丢菜单位置、不需要回菜单再点一次。已经是管理员时（比如右键"以管理员身份运行"启动）直接就地执行，连弹窗都没有。
 
-「高级功能」里有四个高权限入口：管理员命令提示符、SYSTEM 命令提示符、SYSTEM 自定义程序、TrustedInstaller 命令提示符。它们都走提权层的两个基础方法——「提权管理员」和「提权 SYSTEM」：前者打开一个管理员控制台，后者把指定程序（或脚本）以 SYSTEM 身份放到当前桌面运行。SYSTEM 与 TrustedInstaller 的入口在执行前会先出示危险提示、强制等待 5 秒再要求确认；TrustedInstaller 会连出两份（它自己一份、SYSTEM 一份），确认两次。
+「高级功能」里有四个高权限入口：管理员命令提示符、SYSTEM 命令提示符、SYSTEM 自定义程序、TrustedInstaller 命令提示符。它们都走提权层的两个基础方法——「提权管理员」和「提权 SYSTEM」：前者打开一个管理员控制台，后者把指定程序（或脚本）以 SYSTEM 身份放到当前桌面运行。SYSTEM 与 TrustedInstaller 的入口在执行前会先出示危险提示、强制等待 5 秒再要求确认；TrustedInstaller 只出 SYSTEM 那一次提示，不再另出 TI 自己的警示页。
 
 ## 功能一览
 
@@ -41,7 +41,7 @@
 | 文件工具 | **先输入目录再看**：文件列表与目录体积统计都作用在你指定的目录上（直接回车沿用当前目录，支持拖入或「复制为路径」带引号的写法）；**批量重命名**按一段文字替换文件名——先列预览、再说要改几个，确认后才动手，扩展名不参与替换、目标名已存在的一律跳过；**显示文件扩展名**、**显示隐藏的文件**（后两项只负责打开：不管当前是什么设置，按下就改成"显示"，改的是 HKCU 下 Explorer\Advanced 的 `HideFileExt` / `Hidden`，改完可一键重启资源管理器生效） |
 | 电源管理 | 关机、重启、睡眠、休眠、重启到 BIOS、注销、锁定屏幕、查看电源能力 |
 | 快捷操作 | **资源管理器、任务管理器、命令提示符、控制面板、记事本、画图、计算器**各自一个按键；**运行指定程序**手输路径即可启动；**一键蓝屏**立即触发真实的系统崩溃（有确认与 3 秒缓冲） |
-| 高级功能 | **管理员命令提示符、SYSTEM 命令提示符、SYSTEM 自定义程序、TrustedInstaller 命令提示符**四个高权限入口，外加一页环境自检（系统版本 / 当前权限 / PowerShell 状态 / TrustedInstaller 可用性）。四个入口都是提权层两个基础方法的外壳：管理员命令提示符调「提权管理员」并打开可见控制台（先 PowerShell、不通再走脚本宿主，两次都是 UAC 弹窗）；SYSTEM 命令提示符、SYSTEM 自定义程序、TrustedInstaller 命令提示符都走「SYSTEM 自定义程序」这条共享流程——调「提权 SYSTEM」并启用**用户界面**选项，提权成功后先运行自定义命令，再把界面拉到当前用户的桌面。SYSTEM 命令提示符只是把命令固定为 `cmd.exe`；SYSTEM 自定义程序接受任意程序或脚本（留空运行 `cmd.exe`）；TrustedInstaller 命令提示符传入的是自定义的 TI 提权脚本 `lib\elevate-ti.ps1`，同样使用用户界面模式。需要 SYSTEM 与 TrustedInstaller 的入口在执行前都会出示危险提示、倒计时 5 秒并要求确认；TrustedInstaller 会连出两份提示、确认两次 |
+| 高级功能 | **管理员命令提示符、SYSTEM 命令提示符、SYSTEM 自定义程序、TrustedInstaller 命令提示符**四个高权限入口，外加一页环境自检（系统版本 / 当前权限 / PowerShell 状态 / TrustedInstaller 可用性）。四个入口都是提权层两个基础方法的外壳：管理员命令提示符调「提权管理员」并打开可见控制台（先 PowerShell、不通再走脚本宿主，两次都是 UAC 弹窗）；SYSTEM 命令提示符、SYSTEM 自定义程序、TrustedInstaller 命令提示符都走「SYSTEM 自定义程序」这条共享流程——调「提权 SYSTEM」并启用**用户界面**选项，提权成功后先运行自定义命令，再把界面拉到当前用户的桌面。SYSTEM 命令提示符只是把命令固定为 `cmd.exe`；SYSTEM 自定义程序接受任意程序或脚本（留空运行 `cmd.exe`）；TrustedInstaller 命令提示符传入的是自定义的 TI 提权脚本 `lib\elevate-ti.ps1`，同样使用用户界面模式。需要 SYSTEM 与 TrustedInstaller 的入口在执行前都会出示危险提示、倒计时 5 秒并要求确认（TrustedInstaller 也只出 SYSTEM 这一次提示） |
 | 设置与关于 | 版本与权限状态、当前操作方式、运行环境自检 |
 | 语言 | 简体中文 / 繁體中文 / English，切换后立即生效并记住选择 |
 | 帮助 | 操作方式、权限说明、电源安全、切换语言、编码说明、常见问题 |
@@ -215,11 +215,10 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 | `:RunAsAdmin` | 以管理员身份执行 `IT_ELEV_CMD`（默认隐藏执行、结果回本窗口；`IT_ELEV_UI=1` 打开管理员控制台） | 0 / 1 / 2 / 1223 |
 | `:RunElevated` | `:RunAsAdmin` 的旧拼写，保留为别名 | 0 / 1 / 2 / 1223 |
 | `:RunAsSystem` | 以 SYSTEM 身份执行 `IT_ELEV_CMD`；没给命令时无界面模式执行 `whoami /user`、界面模式执行 `cmd.exe`。调用前先出危险提示，强制等 5 秒再确认。界面模式另需 PowerShell 与 `elevate-ui.ps1`，缺了返回 2；安全模式下也返回 2 | 0 / 1 / 2 / 1223 |
-| `:TIConfirm` | 只出 TrustedInstaller 那一份警示页（TI 共两份警示中的第一份） | 0 / 1223 |
 
-**TrustedInstaller 不再是独立的提权入口。** `:RunAsTrustedInstaller` 已删除，提权层里只留下它的第一份警示 `:TIConfirm`。TI 命令提示符由 `modules\admin.bat` 走「SYSTEM 自定义程序」这条共享流程：把 `lib\elevate-ti.ps1` 当作自定义命令、带 `IT_ELEV_UI=1` 交给 `:RunAsSystem`；第二份警示（SYSTEM 的那份）由 `:RunAsSystem` 自己出。模块只决定「传哪条命令」，怎么跳由提权层负责。
+**TrustedInstaller 不再是独立的提权入口，也不再有自己的警示页。** `:RunAsTrustedInstaller` 与 `:TIConfirm` 都已删除。TI 命令提示符由 `modules\admin.bat` 走「SYSTEM 自定义程序」这条共享流程：把 `lib\elevate-ti.ps1` 当作自定义命令、带 `IT_ELEV_UI=1` 交给 `:RunAsSystem`，全程只出 `:RunAsSystem` 的那一次 SYSTEM 危险提示。模块只决定「传哪条命令」，怎么跳由提权层负责。
 
-**1223 现在有三个来源**：UAC 弹窗被关掉，SYSTEM 的危险提示没有确认，以及 TrustedInstaller 的两份提示中有一次没有确认。三者是同一件事——什么都没做，机器没有任何变化——所以共用同一个返回码，调用方的"已取消"页面照旧。
+**1223 有两个来源**：UAC 弹窗被关掉，SYSTEM 的危险提示没有确认（TrustedInstaller 走的也是这一份提示）。两者是同一件事——什么都没做，机器没有任何变化——所以共用同一个返回码，调用方的"已取消"页面照旧。
 
 **以 SYSTEM 跑东西先确认，而且必须等。** 这是全套工具里唯一能弄坏一台机器又撤不回来的动作，所以 `:RunAsSystem` 在动手之前先出示一段书面告知：这次要做什么、SYSTEM 是什么账户、为什么用它、用错什么后果、怎么判断该不该继续、以及免责声明，再把即将执行的命令原样列出来，然后倒计时 5 秒，最后才问 `[Y/N]`。倒计时是给"读"留的时间，不是装饰：回车、超时、输入结束都算"否"，只有明确的 `y` 才继续。两种形状都过这一关，界面模式也不会因为"只是开个窗口"就跳过。
 
@@ -227,7 +226,7 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 
 倒计时用 `ping -n 2 127.0.0.1` 循环五次，不用 `timeout`：XP 上没有 `timeout.exe`，命令不存在时会立刻返回，那种"等了 5 秒"比不等更糟。
 
-**TrustedInstaller 的警示是两份，不是一份。** 以 TrustedInstaller 打开窗口要连跳两次：先借 SYSTEM 令牌登记任务，再复制 `TrustedInstaller` 服务进程的令牌。这两步借的是两个不同的账户，做错的事、坏掉的东西都不一样，所以菜单先调 `:TIConfirm` 出第一份（这个账户是谁、要复制什么、成功率如何、后果如何），`[Y/N]` 确认后才进入 `:RunAsSystem`，由它再出 SYSTEM 的一份（要登记任务、要执行哪条脚本）。每份都有自己的倒计时和问题，前一份按 `N` 时后一份根本不会出现，机器一行未改。
+**TrustedInstaller 只有 SYSTEM 这一次提示，没有单独的警示页。** 以 TrustedInstaller 打开窗口仍是同一座 SYSTEM 的桥：借 SYSTEM 令牌登记任务，再由 `elevate-ui.ps1 -Account ti` 复制 `TrustedInstaller` 服务进程的令牌。它不再先单独提示一遍——`lib\elevate-ti.ps1` 只是「SYSTEM 自定义程序」传入的一个脚本，和其它 SYSTEM 入口共用 `:RunAsSystem` 的同一份危险提示（页面里列出要执行的脚本路径），确认一次、等待 5 秒即可；按 `N` 则任务不登记、机器一行未改。
 
 合并成一份是省事，但那样一个"同意"要同时代表对两个账户的授权，而且必须在一个屏里讲清两件不相干的事——所以没有合并。
 
@@ -331,7 +330,7 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 
 TrustedInstaller 比 SYSTEM 高一层，令牌来源也不同：不是复制自己的，而是复制 `TrustedInstaller.exe` 服务进程的。这段全部在 `elevate-token.ps1` 的 `Get-ITToken -Account ti` 里：`Start-Service TrustedInstaller` 把服务叫起来，`OpenProcess(0x1000)` 拿句柄，`OpenProcessToken(0x2|0x8|0x1)` 取令牌，`DuplicateTokenEx(0xF01FF, ImpersonationLevel=2, TokenPrimary=1)` 复制成主令牌——之后交给 `elevate-ui.ps1`，和 SYSTEM 走的是同一段送窗口代码。`SeDebugPrivilege` 在 SYSTEM 下属默认开启，管理员那边是裁剪过的——这就是为什么必须先当 SYSTEM，不能一步到位。
 
-「高级功能 → 4. TrustedInstaller 命令提示符」不再调用独立入口：`modules\admin.bat` 把 `%IT_LIB%\elevate-ti.ps1` 放进 `IT_ELEV_CMD`，先调 `:TIConfirm` 出自己的第一份警示（`[Y/N]`），同意后再走共享的 `:SysCustom`——也就是 `:RunAsSystem` 加 `IT_ELEV_UI=1`——由它再出 SYSTEM 那份警示（`[Y/N]`），两次都过了才登记任务。`lib\elevate-ti.ps1` 是一个不带参数的自定义 TI 提权脚本：被 SYSTEM 以界面模式启动后，它转调 `elevate-ui.ps1 -Account ti`，那边以 `cmd.exe /k title TrustedInstaller` 打开控制台。因为它本身是 `.ps1`，`elevate-ui.ps1` 会用 `powershell.exe -File`（无窗口）启动它，再由它拉起真正可见的 cmd。前一份拒绝返回 1223，后一份拒绝也一样——两次都是"什么都没做"。
+「高级功能 → 4. TrustedInstaller 命令提示符」不是独立入口，也没有自己的警示页：`modules\admin.bat` 把 `%IT_LIB%\elevate-ti.ps1` 放进 `IT_ELEV_CMD`，直接走共享的 `:SysCustom`——也就是 `:RunAsSystem` 加 `IT_ELEV_UI=1`——由 `:RunAsSystem` 出唯一的一次 SYSTEM 危险提示（`[Y/N]`），同意后才登记任务。`lib\elevate-ti.ps1` 是一个不带参数的自定义 TI 提权脚本：被 SYSTEM 以界面模式启动后，它转调 `elevate-ui.ps1 -Account ti`，那边以 `cmd.exe /k title TrustedInstaller` 打开控制台。因为它本身是 `.ps1`，`elevate-ui.ps1` 会用 `powershell.exe -File`（无窗口）启动它，再由它拉起真正可见的 cmd。提示被拒绝返回 1223，即什么都没做。
 
 菜单在进入这一项前只判几件事：**安全模式**（计划任务不可用）、**XP 没有这个账户**、**精简镜像可能删掉了 TrustedInstaller 组件**（`IT_ENV_TI`）、**本机没有 PowerShell**（脚本跑不起来），以及两个脚本文件在不在。判不过就在页面上说清楚，不往计划任务里送。
 
@@ -351,7 +350,7 @@ if errorlevel 1 goto :失败处理
 2. **命令串里不能出现 `!`。** 调用方处于延迟展开环境，`!` 会被当作变量边界提前吃掉。
 3. **多个管理员动作请用 `&` 合并成一条命令**，用户只需点一次系统确认。
 
-**TrustedInstaller 不再是提权层的独立入口。** 换令牌那部分在 `elevate-token.ps1 -Account ti`，送窗口那部分与 SYSTEM 共用 `elevate-ui.ps1`，入口逻辑（两份警示、可用性判断、把哪个脚本传进去）在 `modules\admin.bat` 第 4 项和它的 `:SysCustom` 里。`lib\env.bat` 仍是"这台机器有什么"的唯一回答者，`IT_ENV_TI` 就是它给的答案。
+**TrustedInstaller 不再是提权层的独立入口。** 换令牌那部分在 `elevate-token.ps1 -Account ti`，送窗口那部分与 SYSTEM 共用 `elevate-ui.ps1`，入口逻辑（可用性判断、只出 SYSTEM 一次提示、把哪个脚本传进去）在 `modules\admin.bat` 第 4 项和它的 `:SysCustom` 里。`lib\env.bat` 仍是"这台机器有什么"的唯一回答者，`IT_ENV_TI` 就是它给的答案。
 
 `lib\env.bat` 仍在，但只回答"这台机器有什么"：PowerShell 是否存在、版本、语言模式，以及 TrustedInstaller 服务是否存在。它不再替任何入口做选择——决策属于提权层，已经跟着引擎一起走了。
 
@@ -489,7 +488,7 @@ ITToolBox.bat < nul
 - `IT_QUICK_DRYRUN=1`：快捷操作里所有启动动作只回显命令行，不真的打开程序；「一键蓝屏」也只回显将执行的命令
 - `IT_QUICK_CONFIRM=Y`：代答蓝屏的确认问题，供无头回归使用
 - `IT_QUICK_PATH=路径`：代填「运行指定程序」的路径输入框
-- 提权相关的测试钩子：`IT_ELEV_DRYRUN=1` 只打印方法链与将要执行的计划、不真的执行；`IT_ELEV_NOPS=1` 跳过 PowerShell 那条，直接走脚本宿主；`IT_ELEV_PSX=路径` / `IT_ELEV_CS=路径` / `IT_SYS_SCHT=路径` 把 `powershell.exe` / `cscript.exe` / `schtasks.exe` 换成替身，配合返回码即可无人值守跑完"ps1 成功 / 回退脚本 / 用户取消 1223 / XP 交棒"，以及 SYSTEM 的"cmd 成功 / 退 WSH / 全失败 / 超时无结果"诸分支；`IT_ELEV_HIDDEN=1` 让宿主用隐藏窗口加 `/c` 启动；`IT_SYS_WAIT=次数` 把 SYSTEM 的等待从 60 秒改短，测试时不必真等；`IT_SYS_YES=1` 跳过 SYSTEM 与 TrustedInstaller 的危险提示与倒计时（仅供无人值守测试；TrustedInstaller 是两页都要跳过）；`IT_ELEV_WAIT=次数` 把提权命令的等待从 60 秒改短。`IT_ELEV_UI=1` 是两种方法都认的界面选项：`:RunAsAdmin` 据此打开可见控制台，`:RunAsSystem` 据此把任务的运行器换成 `elevate-ui.ps1`（命令文本写进 `itb_sys_cmd.txt`，干跑时会多打印 `ui=1` 与 `command=`）。SYSTEM 与 `:RunAsAdmin` 在非管理员时都会自己借令牌：把 `IT_ELEV_PSX` 指向替身，替身会被递上 `IT_ELEV_CONS`（那个 job 文件）和 `IT_ELEV_HIDDEN=1`，替身把 job `call` 一遍就等同于隐藏窗口跑完，整条借用路径（输出回传、退出码、1223）无需真提权即可验证。`elevate-ui.ps1` 也可以在普通权限下单独跑，用来验证错误分支：缺命令文件、程序找不到、禁用字符都会在取会话之前打印一行 `[ui] ...` 并以 1 退出；`-Account ti` 非管理员时停在 `[ti] Start-Service TrustedInstaller failed`。
+- 提权相关的测试钩子：`IT_ELEV_DRYRUN=1` 只打印方法链与将要执行的计划、不真的执行；`IT_ELEV_NOPS=1` 跳过 PowerShell 那条，直接走脚本宿主；`IT_ELEV_PSX=路径` / `IT_ELEV_CS=路径` / `IT_SYS_SCHT=路径` 把 `powershell.exe` / `cscript.exe` / `schtasks.exe` 换成替身，配合返回码即可无人值守跑完"ps1 成功 / 回退脚本 / 用户取消 1223 / XP 交棒"，以及 SYSTEM 的"cmd 成功 / 退 WSH / 全失败 / 超时无结果"诸分支；`IT_ELEV_HIDDEN=1` 让宿主用隐藏窗口加 `/c` 启动；`IT_SYS_WAIT=次数` 把 SYSTEM 的等待从 60 秒改短，测试时不必真等；`IT_SYS_YES=1` 跳过 SYSTEM 的危险提示与倒计时（仅供无人值守测试；TrustedInstaller 共用同一份提示）；`IT_ELEV_WAIT=次数` 把提权命令的等待从 60 秒改短。`IT_ELEV_UI=1` 是两种方法都认的界面选项：`:RunAsAdmin` 据此打开可见控制台，`:RunAsSystem` 据此把任务的运行器换成 `elevate-ui.ps1`（命令文本写进 `itb_sys_cmd.txt`，干跑时会多打印 `ui=1` 与 `command=`）。SYSTEM 与 `:RunAsAdmin` 在非管理员时都会自己借令牌：把 `IT_ELEV_PSX` 指向替身，替身会被递上 `IT_ELEV_CONS`（那个 job 文件）和 `IT_ELEV_HIDDEN=1`，替身把 job `call` 一遍就等同于隐藏窗口跑完，整条借用路径（输出回传、退出码、1223）无需真提权即可验证。`elevate-ui.ps1` 也可以在普通权限下单独跑，用来验证错误分支：缺命令文件、程序找不到、禁用字符都会在取会话之前打印一行 `[ui] ...` 并以 1 退出；`-Account ti` 非管理员时停在 `[ti] Start-Service TrustedInstaller failed`。
 - `IT_LOCALE=值`：跳过注册表读取，直接给语言检测一个系统语言（`zh-TW`、`en-US`、`CHS` 等）。只在没有 `data\config.txt` 时起作用，用来验证映射表而不改本机区域设置。
 - `tools\fakereg\`：`reg.exe` 的替身。把该目录放到 `PATH` 最前面，两个开关页就能在完全不碰真实注册表的情况下跑通读写。状态存在同目录的 `state.txt`（`HideFileExt 0x1` / `Hidden 0x2` 这种格式），该文件由 `reg.cmd` 在缺失时自动按默认值生成，并且不进仓库，所以测试跑完不会把工作区弄脏
 
@@ -508,7 +507,7 @@ tools\run_test.bat
 - **XP 上没有彩色界面**，也没有方向键导航。这是 cmd 本身的能力边界，不是可以靠代码绕过的。
 - **睡眠可能变成休眠**：详见"电源管理的四个约定"第 3 条。这是去掉 PowerShell 后的代价，已通过界面提示与独立休眠入口缓解。
 - 每按一次方向键会启动一次 PowerShell 读取按键，单次开销约 0.1–0.2 秒。想彻底避免这个开销，可设置 `IT_KEYMODE_FORCE=choice` 改用单键直选。
-- **提权内核已重写为两个基础方法：提权管理员与提权 SYSTEM（v1.2.0）。** 结束进程、防火墙、关机重启、启用休眠、一键蓝屏这些需要管理员权限的**命令**动作走 `:RunAsAdmin`（旧拼写 `:RunElevated` 仍作别名）：不是管理员时弹一次 UAC，命令在后台以管理员跑完，输出和结果回到本窗口；已是管理员时就地执行。管理员跳转先 `Start-Process -Verb RunAs`、不通再退脚本宿主，两次都是 UAC 确认，不需要密码；XP 上 `-Verb RunAs` 没有提示可弹，会自己交棒给脚本宿主。`:RunAsSystem` 以 SYSTEM 执行传入的命令：权限不够时自己借令牌——把三条 `schtasks` 调用写进 `itb_sys_op.cmd`，用隐藏窗口提权跑掉（`IT_ELEV_HIDDEN=1`，`/c` 且不显示窗口），跑完回本窗口读标记、继续等结果，**不会多开一个可见窗口，也不用在新窗口里再选一次**；临时文件在 `%SystemRoot%\Temp` 里（运行器 + 输出 + 结果 + job + 标记 + 界面模式的命令文件），跑完即删；命令要跑超过 60 秒时页面会说明"可能还在运行"并把任务留在那里。`:RunAsAdmin` 与 `:RunAsSystem` 都支持可选选项 `IT_ELEV_UI=1`：前者打开一个可见的管理员控制台，后者走「用户界面」形状——任务里的运行器改为调用 `elevate-ui.ps1`，由它以 SYSTEM 身份取令牌、改令牌的会话 ID、把自定义命令送到当前用户的桌面。高级菜单的四个入口都建在这两个方法上：管理员命令提示符（管理员方法 + 界面选项）、SYSTEM 命令提示符 / SYSTEM 自定义程序 / TI 命令提示符（SYSTEM 方法 + 界面选项，后三者共用 `modules\admin.bat :SysCustom`）。TrustedInstaller 不再有独立入口，只是把 `lib\elevate-ti.ps1` 当自定义脚本传给 SYSTEM 方法。需要 SYSTEM 与 TrustedInstaller 的入口在动手前都会出示书面告知：操作内容、账户性质、风险告知、确认要求、免责声明，逐行排版、不超过 78 列（80 列控制台下不折行），随后倒计时 5 秒并要求确认，没有确认就什么都不做（返回 1223）。TrustedInstaller 是两份告知、两次确认——先 `:TIConfirm` 那份，再 SYSTEM 那份，因为这条路确实要借两个身份。提权部分用到 PowerShell 的只有三处：管理员的 UAC 弹窗、把 SYSTEM 的界面送回桌面（改令牌的会话 ID 批处理做不到），以及复制 TrustedInstaller 的进程令牌。
+- **提权内核已重写为两个基础方法：提权管理员与提权 SYSTEM（v1.2.0）。** 结束进程、防火墙、关机重启、启用休眠、一键蓝屏这些需要管理员权限的**命令**动作走 `:RunAsAdmin`（旧拼写 `:RunElevated` 仍作别名）：不是管理员时弹一次 UAC，命令在后台以管理员跑完，输出和结果回到本窗口；已是管理员时就地执行。管理员跳转先 `Start-Process -Verb RunAs`、不通再退脚本宿主，两次都是 UAC 确认，不需要密码；XP 上 `-Verb RunAs` 没有提示可弹，会自己交棒给脚本宿主。`:RunAsSystem` 以 SYSTEM 执行传入的命令：权限不够时自己借令牌——把三条 `schtasks` 调用写进 `itb_sys_op.cmd`，用隐藏窗口提权跑掉（`IT_ELEV_HIDDEN=1`，`/c` 且不显示窗口），跑完回本窗口读标记、继续等结果，**不会多开一个可见窗口，也不用在新窗口里再选一次**；临时文件在 `%SystemRoot%\Temp` 里（运行器 + 输出 + 结果 + job + 标记 + 界面模式的命令文件），跑完即删；命令要跑超过 60 秒时页面会说明"可能还在运行"并把任务留在那里。`:RunAsAdmin` 与 `:RunAsSystem` 都支持可选选项 `IT_ELEV_UI=1`：前者打开一个可见的管理员控制台，后者走「用户界面」形状——任务里的运行器改为调用 `elevate-ui.ps1`，由它以 SYSTEM 身份取令牌、改令牌的会话 ID、把自定义命令送到当前用户的桌面。高级菜单的四个入口都建在这两个方法上：管理员命令提示符（管理员方法 + 界面选项）、SYSTEM 命令提示符 / SYSTEM 自定义程序 / TI 命令提示符（SYSTEM 方法 + 界面选项，后三者共用 `modules\admin.bat :SysCustom`）。TrustedInstaller 不再有独立入口，只是把 `lib\elevate-ti.ps1` 当自定义脚本传给 SYSTEM 方法。需要 SYSTEM 与 TrustedInstaller 的入口在动手前都会出示书面告知：操作内容、账户性质、风险告知、确认要求、免责声明，逐行排版、不超过 78 列（80 列控制台下不折行），随后倒计时 5 秒并要求确认，没有确认就什么都不做（返回 1223）。TrustedInstaller 没有单独的告知页，只出 SYSTEM 这一次提示。提权部分用到 PowerShell 的只有三处：管理员的 UAC 弹窗、把 SYSTEM 的界面送回桌面（改令牌的会话 ID 批处理做不到），以及复制 TrustedInstaller 的进程令牌。
 - 端口探测只做一次 TCP 连接，不判断对方端口上跑的是什么服务；它需要 PowerShell 建套接字，XP 上通常没有，页面会直接说明"这台机器没有 PowerShell"而不是假装探测过。批量重命名只改当前这一层的文件名，不递归子目录；替换文字与文件名都经过延迟展开，含 `!` 的名字会被跳过。
 - 「一键蓝屏」通过结束关键进程触发真正的 bugcheck：Vista 及以后结束 `wininit.exe`，XP 结束 `smss.exe`，因此需要管理员权限。它不写任何注册表，重启后系统状态不变；但蓝屏会立即丢弃所有未保存的工作，所以页面上必须先输入 `Y`，还有 3 秒缓冲可 `Ctrl+C` 取消。部分环境（安全软件、关键进程保护）会拒绝执行，此时页面会提示改用 `CrashOnCtrlScroll` 的备用方案——那条路需要重启才生效，且只对 PS/2 键盘有效。
 - 文件工具的两个显示入口只往"显示"方向改，没有"收起来"的入口，也没有"确定要改吗"这一步：按一次就是显示，已经显示时再按一次不会有任何变化。需要重新隐藏时去资源管理器「查看 → 选项」里自己勾回去。改的是当前用户的注册表，资源管理器不会立刻刷新：程序会问一次要不要重启 shell，重启会关闭所有已打开的文件夹窗口，所以默认答否，也可以自己按 F5 或重开窗口。XP 家庭版没有 `taskkill`，会退回 `tskill`。
@@ -516,7 +515,7 @@ tools\run_test.bat
 - 文件工具输入目录时，路径里带 `!` 的目录不支持（那一个字符会被延迟展开吃掉）；带空格、中文、以及「复制为路径」/拖入带来的引号都正常，相对路径按当前目录解析后存成绝对路径。
 - 系统信息与硬件配置已合并为「基本概况」；原来的「开发辅助」（代码页查看、命令速查）已删除。
 - 二级菜单暂未分页，单层菜单超过 9 个数字项时会失去数字直选（方向键与字母键仍可用）。主菜单当前 11 项，靠"板块用数字 1-8、工具用字母 L/H/Q"绕开了这个限制；快捷操作同样是 9 个数字项 + `B` 返回。
-- **TrustedInstaller 入口还在，但不再是独立的提权方法。** 它新增在 v0.9.18，v1.2.0 起从「提权层的一个入口」改成「SYSTEM 自定义程序的一个自定义脚本」：高级菜单第 4 项先经 `:TIConfirm` 出自己的警示，再把 `lib\elevate-ti.ps1` 作为自定义命令、带 `IT_ELEV_UI=1` 交给 `:RunAsSystem`；`elevate-ui.ps1 -Account ti` 在 SYSTEM 下复制 `TrustedInstaller.exe` 的令牌并把 cmd 送到当前桌面。批处理自己造不出这个进程，所以这一跳必须过 PowerShell；XP 上没有这个账户，入口会直接答"不可用"而不是失败。
+- **TrustedInstaller 入口还在，但不再是独立的提权方法。** 它新增在 v0.9.18，v1.2.0 起从「提权层的一个入口」改成「SYSTEM 自定义程序的一个自定义脚本」：高级菜单第 4 项直接把 `lib\elevate-ti.ps1` 作为自定义命令、带 `IT_ELEV_UI=1` 交给 `:RunAsSystem`（只出 SYSTEM 一次提示，不再有 TI 自己的警示页）；`elevate-ui.ps1 -Account ti` 在 SYSTEM 下复制 `TrustedInstaller.exe` 的令牌并把 cmd 送到当前桌面。批处理自己造不出这个进程，所以这一跳必须过 PowerShell；XP 上没有这个账户，入口会直接答"不可用"而不是失败。
 - 繁体中文包是简体包的逐条改写，个别术语选用台湾惯用译法（如"選單""資訊科技"），尚未做完整的在地化校对。
 - 中文界面在极少数被精简过的系统上可能显示成方块：这类系统把 GBK 的字体文件也裁掉了，需要在窗口属性里换成新宋体（系统字体缺失属于系统问题，程序无法绕过）。
 - 重启到 BIOS 依赖主板实现 UEFI 的 `OsIndications` 变量。少数主板即使以 UEFI 启动也未实现该接口，执行后只会普通重启，不会报错——这属于固件行为，程序无法预先判断。

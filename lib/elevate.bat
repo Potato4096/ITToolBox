@@ -12,7 +12,6 @@ rem    call elevate.bat :Relabel        refresh labels after a language switch
 rem    call elevate.bat :RunAsAdmin     run IT_ELEV_CMD as administrator
 rem    call elevate.bat :RunAsSystem    run IT_ELEV_CMD as SYSTEM
 rem    call elevate.bat :RunElevated    alias of :RunAsAdmin (old callers)
-rem    call elevate.bat :TIConfirm      TrustedInstaller warning page only
 rem
 rem  IT_ELEV_UI=1 asks for an interface; it is optional on both methods:
 rem    :RunAsAdmin   the command runs in a visible administrator console.
@@ -29,15 +28,13 @@ rem
 rem  Return codes the callers already handle:
 rem    0 done   1 failed   2 not available here
 rem    1223 cancelled - the UAC prompt was dismissed, or a warning was not
-rem         confirmed. Both mean "nothing happened". A TrustedInstaller run
-rem         can answer 1223 twice: once for its own notice, once for the
-rem         SYSTEM one behind it.
+rem         confirmed. Both mean "nothing happened".
 rem
 rem  TrustedInstaller is not an entry here any more. The TI command prompt
 rem  in modules\admin.bat goes through the SYSTEM custom-program path and
 rem  passes lib\elevate-ti.ps1 as the script to start, with IT_ELEV_UI=1.
-rem  What stays here is :TIConfirm, the first of the two warning pages that
-rem  path shows (the SYSTEM one comes from :RunAsSystem right after it).
+rem  There is no warning page of its own for TI: the single SYSTEM warning
+rem  from :RunAsSystem is the only one that path shows.
 rem
 rem  Why the administrator jump is two methods, in this order:
 rem
@@ -87,7 +84,6 @@ if /i "%~1"==":Relabel"     goto :Relabel
 if /i "%~1"==":RunElevated" goto :RunElevated
 if /i "%~1"==":RunAsAdmin"  goto :RunAsAdmin
 if /i "%~1"==":RunAsSystem" goto :RunAsSystem
-if /i "%~1"==":TIConfirm"   goto :TIConfirm
 exit /b 0
 
 rem ------------------------------------------------------------ permission
@@ -583,53 +579,11 @@ rem Nothing is skipped by answering yes: this is a question, not a lock.
 rem Ctrl+C still stops everything, and an empty answer - including end of
 rem input - counts as no. Only IT_SYS_YES=1 passes without asking, and that
 rem is a test hook, not a setting.
-rem -------------------------------------------------------- ti: consent
-rem TrustedInstaller gets a notice of its own rather than a paragraph bolted
-rem onto SYSTEM's. The two pages name different accounts, describe different
-rem acts and warn about different damage. A TrustedInstaller run shows both,
-rem in the order the work happens: this page first (admin.bat calls it), the
-rem SYSTEM page second (:RunAsSystem asks on its own). Each keeps its own
-rem countdown and its own answer; a no at either stop leaves the machine
-rem untouched, and the caller sees the same 1223.
 rem
-rem Only the pages live here now: TrustedInstaller is not an elevation entry,
-rem it is a custom script passed through the SYSTEM custom-program path.
-rem IT_SYS_YES=1 skips both, as it always did - a test hook, not a setting.
-:TIConfirm
-if "%IT_SYS_YES%"=="1" exit /b 0
-if "%IT_ELEV_DRYRUN%"=="1" (
-    echo   [dry-run] warning 1 of 2: TrustedInstaller
-    echo   [dry-run] command=%IT_ELEV_CMD%
-    exit /b 0
-)
-setlocal DisableDelayedExpansion
-echo.
-echo   %C_ERR%----------------------------------------------------------------%C_RST%
-echo   %C_ERR% %L_EL_TI_T%%C_RST%
-echo   %C_ERR%----------------------------------------------------------------%C_RST%
-echo.
-echo   %L_EL_TI_1%
-echo   %L_EL_TI_2%
-echo.
-echo   %L_EL_TI_3%
-echo   %L_EL_TI_4%
-echo.
-echo   %L_EL_TI_5%
-echo.
-echo   %L_EL_TI_6%
-echo   %L_EL_TI_7%
-echo.
-echo   %L_EL_TI_8%
-echo.
-echo   %L_EL_TI_9%
-rem The tail is the one part that is the same work on both pages - the target
-rem line, the countdown and the question - so it is written once, below.
-rem IT_SYS_CMD is set from IT_ELEV_CMD here because :SysPrep has not run yet.
-set "IT_SYS_LABEL=%L_EL_SYS_CMD%"
-set "IT_SYS_CMD=%IT_ELEV_CMD%"
-set "IT_SYS_ASKKEY=%L_EL_TI_ASK%"
-goto :SysConfirmAsk
-
+rem One page, one answer, for every SYSTEM job - including the
+rem TrustedInstaller prompt, which is a custom script passed through the
+rem SYSTEM custom-program path and gets no warning page of its own.
+rem IT_SYS_YES=1 skips it, as it always did - a test hook, not a setting.
 rem The SYSTEM notice: one account, one act, one answer.
 :SysConfirm
 if "%IT_SYS_YES%"=="1" exit /b 0
@@ -656,7 +610,7 @@ echo   %L_EL_SYS_8%
 set "IT_SYS_ASKKEY=%L_EL_SYS_ASK%"
 goto :SysConfirmAsk
 
-rem The tail both notices share: only y/yes means yes; empty, end of input
+rem The tail of the notice: only y/yes means yes; empty, end of input
 rem and anything else land on the safe side.
 :SysConfirmAsk
 echo.

@@ -13,8 +13,8 @@ rem
 rem    1  administrator command prompt  :RunAsAdmin, UI=1, cmd.exe
 rem    2  SYSTEM command prompt         :SysCustom with cmd.exe
 rem    3  SYSTEM custom program         :SysCustom with the typed program
-rem    4  TrustedInstaller prompt       TI notice, then :SysCustom with
-rem                                     lib\elevate-ti.ps1 as the script
+rem    4  TrustedInstaller prompt       :SysCustom with lib\elevate-ti.ps1
+rem                                     as the script
 rem    5  elevation self-check
 rem
 rem  :SysCustom is the "SYSTEM custom program" flow: it calls :RunAsSystem
@@ -22,9 +22,8 @@ rem  with IT_ELEV_UI=1, so the custom command runs under SYSTEM and its
 rem  interface is pulled onto the current user's desktop. Entries 2 and 4
 rem  reuse it with a preset command - entry 2 passes cmd.exe, entry 4
 rem  passes the custom TI elevation script. TrustedInstaller is therefore
-rem  not a separate elevation entry: only its first warning page stays in
-rem  lib\elevate.bat (:TIConfirm), because the SYSTEM warning follows it
-rem  inside :RunAsSystem.
+rem  not a separate elevation entry and shows no warning of its own: the
+rem  single SYSTEM warning from :RunAsSystem is the only one it gets.
 rem
 rem  Return codes used by the entrants:
 rem    0 opened   1 failed   2 not available here   1223 the user cancelled
@@ -144,10 +143,10 @@ call "%IT_LIB%\core.bat" :Wait
 goto :Main
 
 rem ================================================================ 4
-rem TrustedInstaller prompt: its own notice first, then the SAME SYSTEM
-rem custom-program flow with lib\elevate-ti.ps1 as the script to start
-rem (UI mode, like entry 3). The SYSTEM warning follows inside
-rem :RunAsSystem - two accounts, two pages, two answers.
+rem TrustedInstaller prompt: the SAME SYSTEM custom-program flow with
+rem lib\elevate-ti.ps1 as the script to start (UI mode, like entry 3).
+rem No warning of its own: :RunAsSystem shows the single SYSTEM warning,
+rem which names the script that is about to run.
 :ACT_4
 call "%IT_LIB%\ui.bat" :Header "%L_AD_TITLE% / %L_AD_4N%"
 echo.
@@ -161,9 +160,6 @@ if not exist "%IT_LIB%\elevate-ui.ps1" goto :NoPs
 if not exist "%IT_LIB%\elevate-ti.ps1" goto :NoPs
 set "IT_AD_APP=%IT_LIB%\elevate-ti.ps1"
 set "IT_ELEV_CMD=%IT_AD_APP%"
-call "%IT_LIB%\elevate.bat" :TIConfirm
-set "RC=%errorlevel%"
-if not "%RC%"=="0" goto :Cancel
 call :SysCustom
 set "RC=%errorlevel%"
 if "%RC%"=="1223" goto :Cancel
