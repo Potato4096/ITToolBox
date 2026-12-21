@@ -431,10 +431,10 @@ L_AD_TITLE=高级功能
 L_AD_HINT=以更高身份执行命令，或查看本机的提权能力
 L_AD_1N=管理员命令提示符
 L_AD_1D=以管理员身份打开 cmd（会弹出系统确认，不需要密码）
-L_AD_2N=以 SYSTEM 身份执行
-L_AD_2D=以 SYSTEM 身份运行一条命令，输出回到本窗口
-L_AD_3N=SYSTEM 用户界面
-L_AD_3D=以 SYSTEM 身份在当前桌面运行指定程序，留空运行 cmd.exe
+L_AD_2N=SYSTEM 命令提示符
+L_AD_2D=以 SYSTEM 身份在当前桌面打开 cmd（会先确认一次）
+L_AD_3N=SYSTEM 自定义程序
+L_AD_3D=以 SYSTEM 身份在当前桌面运行指定程序或脚本，留空运行 cmd.exe
 L_AD_3PROG=要运行的程序（留空 = cmd.exe）：
 L_AD_3BAD=程序不能包含引号、百分号、感叹号或其他命令行特殊符号
 L_AD_4N=TrustedInstaller 命令提示符
@@ -446,10 +446,7 @@ L_AD_FAIL=操作未完成
 L_AD_SAFE1=当前是安全模式：任务计划程序服务不运行，无法登记 SYSTEM 任务。
 L_AD_SAFE2=SYSTEM 与 TrustedInstaller 的入口此时都不能用，请正常启动 Windows 后再试。
 L_AD_NOSYS=本机缺少可用的提权组件（PowerShell、脚本宿主或任务计划程序被移除或被组策略禁用），此入口无法使用
-L_AD_CMD_DIR=工作目录
-L_AD_CMD_TIP=输入要执行的命令，直接回车 = whoami /user（确认当前身份）
 L_AD_WILLELEV=当前不是管理员：执行时会先请求管理员权限（UAC），授权后自动完成
-L_AD_DONE=已执行完成
 L_AD_SYS_NONE=（命令没有输出）
 L_AD_SYS_SLOW=已提交，但 60 秒内没有结果，命令可能还在运行
 L_AD_SYS_CODE=退出码

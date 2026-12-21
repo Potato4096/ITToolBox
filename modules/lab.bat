@@ -7,7 +7,7 @@ rem  Every write action follows the same flow:
 rem    list what will change -> ask again -> elevate and run -> verify
 rem
 rem  Elevation: this module never checks privileges itself. Any action that
-rem  needs admin calls lib\elevate.bat :RunElevated, which runs the command in
+rem  needs admin calls lib\elevate.bat :RunAsAdmin, which runs the command in
 rem  place when already elevated and asks for one UAC prompt otherwise. So
 rem  browsing processes or reading the firewall state works as a normal user;
 rem  only the real change asks once, and the result comes back here.
@@ -90,7 +90,7 @@ rem Build one command line: taskkill /F /PID a /PID b ... and hand it to the
 rem elevator so it runs a single time.
 set "IT_ELEV_CMD=taskkill /F"
 for /l %%i in (1,1,!CN!) do set "IT_ELEV_CMD=!IT_ELEV_CMD! /PID !P_%%i!"
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :ACT_1_Abort
 
 rem Verify: scan again and look for leftovers.
@@ -218,7 +218,7 @@ rem Leaving the outer pair off keeps the whole line intact.
 set IT_ELEV_CMD=taskkill /F /IM "!PNAME!"
 
 :ACT_2_Run
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :ACT_2_Fail
 echo.
 echo   %C_OK%%L_LB_KILLED% !PDESC!%C_RST%
@@ -301,7 +301,7 @@ set /p "OK=  %L_LB_YES%"
 if /i not "!OK!"=="Y" goto :Main
 
 set "IT_ELEV_CMD=netsh advfirewall firewall delete rule name=ITToolBox-AllowAll-In & netsh advfirewall firewall add rule name=ITToolBox-AllowAll-In dir=in action=allow protocol=any profile=any & netsh advfirewall firewall delete rule name=ITToolBox-AllowAll-Out & netsh advfirewall firewall add rule name=ITToolBox-AllowAll-Out dir=out action=allow protocol=any profile=any"
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :ACT_3_Fail
 
 call :FWCheck In
@@ -383,7 +383,7 @@ if /i not "!OK!"=="Y" goto :Main
 :ACT_5_Do
 set "IT_ELEV_CMD=netsh advfirewall set allprofiles state off"
 if "%IT_NT5%"=="1" set "IT_ELEV_CMD=netsh firewall set opmode mode=disable"
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :ACT_5_Fail
 
 echo.
@@ -419,7 +419,7 @@ set /p "OK=  %L_LB_YES%"
 if /i not "!OK!"=="Y" goto :Main
 
 set "IT_ELEV_CMD=netsh advfirewall firewall delete rule name=ITToolBox-AllowAll-In & netsh advfirewall firewall delete rule name=ITToolBox-AllowAll-Out & netsh advfirewall set allprofiles state on"
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :ACT_6_Fail
 
 call :FWCheck In
@@ -450,7 +450,7 @@ set /p "OK=  %L_LB_YES%"
 if /i not "!OK!"=="Y" goto :Main
 
 set "IT_ELEV_CMD=netsh firewall set opmode mode=enable"
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :ACT_6_Fail
 
 echo.

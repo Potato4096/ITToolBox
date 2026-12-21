@@ -3,7 +3,7 @@
 #
 #  One question, one answer: which token should the console run under?
 #  No session is searched for here, no token is moved anywhere and no
-#  process is started - that is elevate-desktop.ps1's half, and the two
+#  process is started - that is elevate-ui.ps1's half, and the two
 #  live in separate files so each can be read and tried on its own.
 #
 #  Two sources, chosen by the caller:

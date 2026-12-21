@@ -13,7 +13,7 @@ rem
 rem  Privileges: shutdown / restart / log off / lock / sleep need no admin
 rem  and always run in place, so a lesson never stalls on a UAC prompt. Only
 rem  "restart into firmware settings" and "enable hibernation" need admin,
-rem  and only those two call lib\elevate.bat :RunElevated.
+rem  and only those two call lib\elevate.bat :RunAsAdmin.
 rem
 rem  Version differences (see the header of lib\power.bat):
 rem    XP / 2003     shutdown knows only -s -r -l, no /h and no /a
@@ -147,7 +147,7 @@ rem the real confirmation, and it cannot be answered by accident.
 echo   %C_DESC%%L_PW_ELEV_NOW%%C_RST%
 set "IT_ELEV_CMD=shutdown /s /t 3"
 if "%IT_NT5%"=="1" set "IT_ELEV_CMD=shutdown -s -t 3 -f"
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :Failed
 echo.
 echo   %C_OK%%L_PW_SHUT_OK2%%C_RST%
@@ -186,7 +186,7 @@ rem system for the rights instead of asking the user the same question twice.
 echo   %C_DESC%%L_PW_ELEV_NOW%%C_RST%
 set "IT_ELEV_CMD=shutdown /r /t 3"
 if "%IT_NT5%"=="1" set "IT_ELEV_CMD=shutdown -r -t 3 -f"
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :Failed
 echo.
 echo   %C_OK%%L_PW_RB_OK2%%C_RST%
@@ -252,7 +252,7 @@ call :Ask "%L_PW_ASK_HBON%"
 if errorlevel 1 goto :Canceled
 
 set "IT_ELEV_CMD=powercfg /hibernate on"
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :Failed
 
 echo.
@@ -280,7 +280,7 @@ call :Ask "%L_PW_ASK_BIOS%"
 if errorlevel 1 goto :Canceled
 
 set "IT_ELEV_CMD=shutdown /r /fw /t 3"
-call "%IT_LIB%\elevate.bat" :RunElevated
+call "%IT_LIB%\elevate.bat" :RunAsAdmin
 if errorlevel 1 goto :Failed
 
 echo.
