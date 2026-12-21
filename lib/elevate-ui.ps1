@@ -265,7 +265,7 @@ if ($Account -eq 'ti') {
 
     if ($exe -eq $null) {
         [ITDesk]::CloseHandle($token) | Out-Null
-        Write-Output ($tag + ' program not found: ' + $want)
+        Write-Output ($tag + ' program not found: ' + $want + ' (searched current directory, System32, Windows and PATH)')
         exit 1
     }
     if (-not $isScript) { $shown = Split-Path -Leaf $exe }

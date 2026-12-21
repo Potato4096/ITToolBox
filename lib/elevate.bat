@@ -408,6 +408,10 @@ if %IT_SYS_N% GEQ %IT_SYS_WAIT% goto :SysSlow
 ping -n 2 127.0.0.1 >nul 2>&1
 goto :SysWait
 
+rem A non-zero answer is a failure of the entry, not just a note: the
+rem command itself said so, or (interface shape) the helper refused before
+rem any process was created - a missing program, a failed token move. The
+rem caller turns 1 into its failure page instead of "submitted".
 :SysRead
 set "IT_SYS_CODE="
 set /p "IT_SYS_CODE="<"%IT_SYS_RC%"
@@ -418,6 +422,7 @@ if "%IT_SYS_SIZE%"=="0" echo   %C_DESC%%L_AD_SYS_NONE%%C_RST%
 if not "%IT_SYS_SIZE%"=="0" type "%IT_SYS_OUT%"
 if defined IT_SYS_CODE if not "%IT_SYS_CODE%"=="0" echo   %C_WARN%%L_AD_SYS_CODE%%C_RST% %IT_SYS_CODE%
 call :SysClean
+if defined IT_SYS_CODE if not "%IT_SYS_CODE%"=="0" exit /b 1
 exit /b 0
 
 rem Still no result: the scheduled command outlived the wait. No cleanup on
