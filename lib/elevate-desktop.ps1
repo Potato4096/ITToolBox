@@ -6,14 +6,14 @@
 #  that uses it in front of a person. A scheduled task can give this
 #  machine a SYSTEM process, but it runs it in session 0, where nobody can
 #  see it - so this file moves the token to a session that has a screen and
-#  starts cmd there.
+#  starts the chosen program there (cmd.exe when no program was given).
 #
 #  How the move works, in Windows' own terms:
 #    1. WTSEnumerateSessions     find a session whose state is Active
 #    2. SetTokenInformation      overwrite TokenSessionId (12) with that
 #                               session - the one field that decides
 #                               which desktop the new process lands on
-#    3. CreateProcessAsUser      start cmd.exe with it, on winsta0\default
+#    3. CreateProcessAsUser      start the program with it, on winsta0\default
 #
 #  Session 0 is the whole reason this entry exists: a SYSTEM task alone
 #  would put the console somewhere no screen is attached. On XP there is
@@ -37,11 +37,16 @@
 #  task, the wait, the output and the cleanup are that entry's, not this
 #  file's. This file only ever runs as SYSTEM, never as the user.
 #
+#  Entry 3 passes -App <program>; blank means cmd.exe. Entry 4 passes
+#  -Account ti and no -App, so its console stays a cmd window titled
+#  TrustedInstaller as before.
+#
 #  Encoding: pure ASCII, same rule as every other script here.
 # ================================================================
 
 param(
-    [string] $Account = 'self'
+    [string] $Account = 'self',
+    [string] $App    = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -180,7 +185,7 @@ if (-not [ITDesk]::SetTokenInformation($token, $TOKEN_SESSION_ID, [ref]$sid, 4))
     exit 1
 }
 
-# ---- 3. start the console on the visible desktop ----------------
+# ---- 3. start the program on the visible desktop ----------------
 $si = New-Object 'ITDesk+STARTUPINFO'
 $si.cb = [Runtime.InteropServices.Marshal]::SizeOf([type][ITDesk+STARTUPINFO])
 $si.lpDesktop = 'winsta0\default'
@@ -191,13 +196,105 @@ $pi = New-Object 'ITDesk+PROCESS_INFORMATION'
 $cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
 $cwd = $env:SystemDrive + '\'
 
-# The TI console carries the account in its title: with a SYSTEM console
-# open at the same time the two windows are otherwise identical, and which
-# one can rewrite a system file is not a detail to guess at.
+# Two shapes, decided by the account rather than by the menu:
+#   ti   the TrustedInstaller console, always cmd.exe with the account in
+#        its title - with a SYSTEM console open at the same time the two
+#        windows are otherwise identical, and which one can rewrite a
+#        system file is not a detail to guess at.
+#   self entry 3: the program the user typed, cmd.exe when nothing was
+#        typed. The string arrives as one quoted argument from the toolbox,
+#        so characters that would confuse that line are already refused in
+#        modules\admin.bat; the same check is repeated here because this
+#        script can also be started on its own.
+$appName = $cmdExe
 $cmdLine = $null
-if ($Account -eq 'ti') { $cmdLine = '"' + $cmdExe + '" /k title TrustedInstaller' }
 
-$ok = [ITDesk]::CreateProcessAsUser($token, $cmdExe, $cmdLine,
+if ($Account -eq 'ti') {
+    $cmdLine = '"' + $cmdExe + '" /k title TrustedInstaller'
+} else {
+    $want = ''
+    if ($App -ne $null) { $want = $App.Trim() }
+    if ($want.Length -eq 0) { $want = 'cmd.exe' }
+    if ($want.IndexOfAny([char[]](34, 33, 37, 38, 124, 60, 62, 94)) -ge 0) {
+        [ITDesk]::CloseHandle($token) | Out-Null
+        Write-Output ($tag + ' program contains a forbidden character')
+        exit 1
+    }
+
+    # Resolve the executable before CreateProcessAsUser sees it: a missing
+    # program then reads as a sentence instead of error 2 from the API,
+    # and a path with spaces works without the user adding quotes.
+    # Accepted shapes, in order:
+    #     C:\Program Files\App\app.exe          whole string is a file
+    #     C:\Program Files\App\app.exe /x y     file prefix, rest is args
+    #     notepad /x                            name, resolved like Windows
+    #                                           would (System32, Windows,
+    #                                           PATH; .exe added if absent)
+    $exe = $null
+    $argsPart = ''
+
+    if (Test-Path -LiteralPath $want -PathType Leaf) {
+        $exe = (Get-Item -LiteralPath $want).FullName
+    } else {
+        # Longest-prefix scan: a path with spaces followed by arguments.
+        $pos = 0
+        while (($pos = $want.IndexOf([char]' ', $pos)) -ge 0) {
+            $head = $want.Substring(0, $pos)
+            if (Test-Path -LiteralPath $head -PathType Leaf) {
+                $exe = (Get-Item -LiteralPath $head).FullName
+                $argsPart = $want.Substring($pos + 1)
+                break
+            }
+            $pos = $pos + 1
+        }
+    }
+
+    if ($exe -eq $null) {
+        $sp = $want.IndexOf([char]' ')
+        if ($sp -lt 0) {
+            $prog = $want
+            $wantArgs = ''
+        } else {
+            $prog = $want.Substring(0, $sp)
+            $wantArgs = $want.Substring($sp + 1)
+        }
+
+        $cands = @($prog)
+        if ([IO.Path]::GetExtension($prog).Length -eq 0) { $cands += ($prog + '.exe') }
+
+        foreach ($c in $cands) {
+            if (Test-Path -LiteralPath $c -PathType Leaf) {
+                $exe = (Get-Item -LiteralPath $c).FullName
+                break
+            }
+            $s = Join-Path ($env:SystemRoot + '\System32') $c
+            if (Test-Path -LiteralPath $s -PathType Leaf) { $exe = $s; break }
+            $w = Join-Path $env:SystemRoot $c
+            if (Test-Path -LiteralPath $w -PathType Leaf) { $exe = $w; break }
+            if ($env:Path -ne $null) {
+                foreach ($d in ($env:Path -split ';')) {
+                    if ($d -eq $null -or $d.Length -eq 0) { continue }
+                    $p = Join-Path $d $c
+                    if (Test-Path -LiteralPath $p -PathType Leaf) { $exe = $p; break }
+                }
+            }
+            if ($exe -ne $null) { break }
+        }
+        $argsPart = $wantArgs
+    }
+
+    if ($exe -eq $null) {
+        [ITDesk]::CloseHandle($token) | Out-Null
+        Write-Output ($tag + ' program not found: ' + $want)
+        exit 1
+    }
+
+    $appName = $exe
+    $cmdLine = '"' + $exe + '"'
+    if ($argsPart.Length -gt 0) { $cmdLine = $cmdLine + ' ' + $argsPart }
+}
+
+$ok = [ITDesk]::CreateProcessAsUser($token, $appName, $cmdLine,
     [IntPtr]::Zero, [IntPtr]::Zero, $false, $CREATE_NEW_CONSOLE, [IntPtr]::Zero,
     $cwd, [ref]$si, [ref]$pi)
 $createErr = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
@@ -213,5 +310,6 @@ if (-not $ok) {
 
 $who = 'SYSTEM'
 if ($Account -eq 'ti') { $who = 'TrustedInstaller' }
-Write-Output ($tag + ' cmd.exe started as ' + $who + ' in session ' + $session + ', pid ' + $pi.dwProcessId)
+$leaf = Split-Path -Leaf $appName
+Write-Output ($tag + ' ' + $leaf + ' started as ' + $who + ' in session ' + $session + ', pid ' + $pi.dwProcessId)
 exit 0

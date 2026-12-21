@@ -106,21 +106,44 @@ echo.
 if "%IT_ENV_SAFE%"=="1" goto :SafeMode
 echo   %C_DESC%%L_AD_3D%%C_RST%
 if not "%IT_ADMIN%"=="1" echo   %C_WARN%%L_AD_WILLELEV%%C_RST%
-echo.
-rem A console as SYSTEM on this desktop: the same jump as entry 2, and the
+rem A program as SYSTEM on this desktop: the same jump as entry 2, and the
 rem only thing that differs is the command. A task hands out the SYSTEM
 rem token but runs it in session 0, where nothing has a screen, so the
 rem command is lib\elevate-desktop.ps1: it asks lib\elevate-token.ps1 for
 rem this process's token, then moves a copy of it onto the user's session.
 rem
-rem Both paths are quoted: the command travels as one line inside the
-rem runner file, where a quote costs nothing. Nothing here has to survive
-rem /tr's parse any more, so a project folder with a space in it is not a
-rem case to refuse - it just works.
+rem The program is asked for here; direct Enter keeps cmd.exe, and the
+rem script decides how to start it (path with spaces, name on PATH, or a
+rem command with arguments). Both paths are quoted: the command travels as
+rem one line inside the runner file, where a quote costs nothing. Nothing
+rem here has to survive /tr's parse any more, so a project folder with a
+rem space in it is not a case to refuse - it just works.
 set "IT_DESK_FILE=%IT_LIB%\elevate-desktop.ps1"
 if not "%IT_ENV_PS%"=="1" goto :NoPs
 if not exist "%IT_DESK_FILE%" goto :NoPs
-set "IT_ELEV_CMD="%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -File "%IT_DESK_FILE%""
+
+rem The answer is about to travel inside a quoted PowerShell argument and
+rem then inside the runner file, so shell syntax characters cannot come
+rem along: double quote, bang, percent, ampersand, pipe, angle brackets
+rem and caret. Spaces, parentheses and non-ASCII path names are fine.
+rem PowerShell does the check and reads the answer from the environment,
+rem so cmd never parses the answer; the script repeats the same test.
+set "IT_DESK_APP="
+if defined IT_AD_APPIN set "IT_DESK_APP=!IT_AD_APPIN!"
+if not defined IT_DESK_APP goto :ACT_3_Ask
+goto :ACT_3_Check
+:ACT_3_Ask
+echo.
+<nul set /p "=%L_AD_3PROG% "
+set /p "IT_DESK_APP="
+:ACT_3_Check
+if not defined IT_DESK_APP set "IT_DESK_APP=cmd.exe"
+"%IT_ENV_PSX%" -NoProfile -ExecutionPolicy Bypass -Command "if ($env:IT_DESK_APP.IndexOfAny([char[]](34,33,37,38,124,60,62,94)) -ge 0) { exit 1 }" >nul 2>&1
+if errorlevel 1 goto :BadApp
+echo.
+rem Delayed expansion pastes the answer in after the line has been parsed:
+rem a space or parenthesis inside it is text, not syntax.
+set "IT_ELEV_CMD="!IT_ENV_PSX!" -NoProfile -ExecutionPolicy Bypass -File "!IT_DESK_FILE!" -Account self -App "!IT_DESK_APP!""
 call "%IT_LIB%\elevate.bat" :RunAsSystem
 if errorlevel 1223 goto :Cancel
 if errorlevel 2 goto :NoWay
@@ -203,6 +226,12 @@ goto :Main
 :NoPs
 echo.
 echo   %C_ERR%%L_AD_NOPS%%C_RST%
+call "%IT_LIB%\core.bat" :Wait
+goto :Main
+
+:BadApp
+echo.
+echo   %C_ERR%%L_AD_3BAD%%C_RST%
 call "%IT_LIB%\core.bat" :Wait
 goto :Main
 

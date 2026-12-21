@@ -2,7 +2,7 @@
 
 一个基于 Windows 批处理（BAT）的轻量级命令行工具箱，面向**中小学信息技术课与机房日常维护**。纯脚本实现，无需安装，双击即可运行；采用模块化架构，新增功能只需新增一个模块文件并在注册表登记。
 
-当前版本：v1.1.1（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
+当前版本：v1.1.2（GBK / 代码页 936、简体中文 / 繁體中文 / English 三语界面，兼容 Windows XP 至 Windows 11）
 
 ## 兼容性
 
@@ -29,7 +29,7 @@
 
 需要管理员权限的动作（结束进程、改防火墙、关机重启、启用休眠）统一经 `lib\elevate.bat` 执行，**不是管理员时自己提权**：执行前弹一次 UAC 确认，确认后命令在后台以管理员身份跑完，输出和结果回到本窗口——不换窗口、不丢菜单位置、不需要回菜单再点一次。已经是管理员时（比如右键"以管理员身份运行"启动）直接就地执行，连弹窗都没有。
 
-「高级功能」里另有三个人工入口：管理员控制台（先 PowerShell、后退脚本宿主，两次都是 UAC 弹窗）、SYSTEM 执行命令（借计划任务，输一条命令、输出回本窗口），以及 SYSTEM 交互式命令提示符（同一座桥，但把 cmd 送回当前桌面）。SYSTEM 的那两个入口在执行前会先出示危险提示、强制等待 5 秒再要求确认。
+「高级功能」里有四个高权限入口：管理员控制台（先 PowerShell、后退脚本宿主，两次都是 UAC 弹窗）、SYSTEM 执行命令（借计划任务，输一条命令、输出回本窗口）、SYSTEM 用户界面（同一座桥，把你指定的程序送回当前桌面，留空则是 cmd.exe），以及 TrustedInstaller 命令提示符。SYSTEM 与 TrustedInstaller 的入口在执行前会先出示危险提示、强制等待 5 秒再要求确认。
 
 ## 功能一览
 
@@ -41,7 +41,7 @@
 | 文件工具 | **先输入目录再看**：文件列表与目录体积统计都作用在你指定的目录上（直接回车沿用当前目录，支持拖入或「复制为路径」带引号的写法）；**批量重命名**按一段文字替换文件名——先列预览、再说要改几个，确认后才动手，扩展名不参与替换、目标名已存在的一律跳过；**显示文件扩展名**、**显示隐藏的文件**（后两项只负责打开：不管当前是什么设置，按下就改成"显示"，改的是 HKCU 下 Explorer\Advanced 的 `HideFileExt` / `Hidden`，改完可一键重启资源管理器生效） |
 | 电源管理 | 关机、重启、睡眠、休眠、重启到 BIOS、注销、锁定屏幕、查看电源能力 |
 | 快捷操作 | **资源管理器、任务管理器、命令提示符、控制面板、记事本、画图、计算器**各自一个按键；**运行指定程序**手输路径即可启动；**一键蓝屏**立即触发真实的系统崩溃（有确认与 3 秒缓冲） |
-| 高级功能 | **管理员控制台、SYSTEM 执行命令、SYSTEM 交互式命令提示符、TrustedInstaller 命令提示符**四个高权限入口，外加一页环境自检（系统版本 / 当前权限 / PowerShell 状态）。管理员控制台先 PowerShell、不通再走脚本宿主，两次都是 UAC 弹窗；SYSTEM 执行命令借计划任务，输入一条命令即可执行并把输出带回本窗口；SYSTEM 交互式命令提示符同样借计划任务，但把进程送回当前桌面，给你一个看得见、能打字的 SYSTEM cmd；TrustedInstaller 命令提示符在 SYSTEM 之后复制服务进程的令牌，权限高于 SYSTEM。需要 SYSTEM 与 TrustedInstaller 的入口在执行前都会出示危险提示、倒计时 5 秒并要求确认；TrustedInstaller 会连出两份提示、确认两次 |
+| 高级功能 | **管理员控制台、SYSTEM 执行命令、SYSTEM 用户界面、TrustedInstaller 命令提示符**四个高权限入口，外加一页环境自检（系统版本 / 当前权限 / PowerShell 状态）。管理员控制台先 PowerShell、不通再走脚本宿主，两次都是 UAC 弹窗；SYSTEM 执行命令借计划任务，输入一条命令即可执行并把输出带回本窗口；SYSTEM 用户界面同样借计划任务，但把你指定的程序送回当前桌面：直接回车运行 cmd.exe，也可以输入程序路径（含空格不用加引号）或带参数的命令；TrustedInstaller 命令提示符在 SYSTEM 之后复制服务进程的令牌，权限高于 SYSTEM。需要 SYSTEM 与 TrustedInstaller 的入口在执行前都会出示危险提示、倒计时 5 秒并要求确认；TrustedInstaller 会连出两份提示、确认两次 |
 | 设置与关于 | 版本与权限状态、当前操作方式、运行环境自检 |
 | 语言 | 简体中文 / 繁體中文 / English，切换后立即生效并记住选择 |
 | 帮助 | 操作方式、权限说明、电源安全、切换语言、编码说明、常见问题 |
@@ -121,7 +121,7 @@ ITToolBox/
 │  ├─ elevate-admin.vbs   提权引擎（方法二：ShellExecute "runas"，同一句动词换个宿主）
 │  ├─ elevate-system.vbs  SYSTEM 命令引擎（方法二：同一句 schtasks 换 WSH 再说一遍）
 │  ├─ elevate-token.ps1   只负责拿令牌：self（自身）或 ti（TrustedInstaller 服务进程），交出主令牌句柄
-│  ├─ elevate-desktop.ps1 只负责送窗口：找活动会话、改 TokenSessionId、在 winsta0\default 上起 cmd
+│  ├─ elevate-desktop.ps1 只负责送窗口：找活动会话、改 TokenSessionId、在 winsta0\default 上起指定程序（默认 cmd）
 │  ├─ info.bat            系统与硬件信息采集（注册表 + systeminfo）
 │  ├─ lab.bat             机房维护助手：进程扫描 / 进程列表
 │  └─ power.bat           电源助手：解析 powercfg 能力 / 执行睡眠与休眠
@@ -132,7 +132,7 @@ ITToolBox/
 │  ├─ files.bat           文件工具
 │  ├─ power.bat           电源管理
 │  ├─ quick.bat           快捷操作（一键打开常用工具 / 输入路径启动 / 蓝屏）
-│  ├─ admin.bat           高级功能（管理员 / SYSTEM 执行 / 环境自检）
+│  ├─ admin.bat           高级功能（管理员 / SYSTEM 执行 / SYSTEM 用户界面 / 环境自检）
 │  ├─ settings.bat        设置与关于
 │  ├─ language.bat        语言选择
 │  └─ help.bat            帮助（纯展示页）
@@ -301,17 +301,21 @@ L_FOOT_CHOICE=按数字或字母键直接进入    B 返回    Q 退出
 - **权限不够时自己借令牌**：登记 SYSTEM 任务本身就是管理动作。当前不是管理员时，入口把三条调度器调用写进 `itb_sys_op.cmd`，用隐藏窗口提权跑掉，再回本窗口读"成/不成"标记、继续等结果。用户取消弹窗返回 1223，两条提权路都不通返回 1。整个过程只有一个可见的窗口：最后那个 SYSTEM 控制台。
 - **60 秒没结果不算失败**：命令可能还在跑，页面会说明一句并返回 0，不删任务、不删文件，免得把还在写的现场清掉。
 - 结果只读一次：任务结束的标志就是 `itb_sys_rc.txt` 出现，所以 `echo` 必须是这一行的最后一段。
-- **安全模式下不可用**：任务计划程序服务在安全模式下不运行，SYSTEM 任务根本登记不了，所以 SYSTEM 执行命令、SYSTEM 命令提示符、TrustedInstaller 命令提示符这三个入口会直接说明原因并返回，不出警示、不写文件。`schtasks` 在这种状态下会报 RPC 错误 1707，中文显示成"网络地址无效"——那是 RPC 端点的说法，提权这条链从头到尾不需要联网。检测标记是环境变量 `SAFEBOOT_OPTION` 与注册表 `HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Option\OptionValue`（`lib\env.bat` 的 `IT_ENV_SAFE`）。
+- **安全模式下不可用**：任务计划程序服务在安全模式下不运行，SYSTEM 任务根本登记不了，所以 SYSTEM 执行命令、SYSTEM 用户界面、TrustedInstaller 命令提示符这三个入口会直接说明原因并返回，不出警示、不写文件。`schtasks` 在这种状态下会报 RPC 错误 1707，中文显示成"网络地址无效"——那是 RPC 端点的说法，提权这条链从头到尾不需要联网。检测标记是环境变量 `SAFEBOOT_OPTION` 与注册表 `HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Option\OptionValue`（`lib\env.bat` 的 `IT_ENV_SAFE`）。
 
 #### 把 SYSTEM 窗口拉回桌面
 
-计划任务给的 SYSTEM 进程跑在 session 0，那里没有屏幕。要让 cmd 出现在用户眼前，得把它"运"过来：`lib\elevate-desktop.ps1` 在 session 0 里枚举会话、找到状态为 Active 的那个，用 `SetTokenInformation` 把 `TokenSessionId` 改成那个会话号，再用 `CreateProcessAsUser` 在 `winsta0\default` 上启动 `cmd.exe`。
+计划任务给的 SYSTEM 进程跑在 session 0，那里没有屏幕。要让程序出现在用户眼前，得把它"运"过来：`lib\elevate-desktop.ps1` 在 session 0 里枚举会话、找到状态为 Active 的那个，用 `SetTokenInformation` 把 `TokenSessionId` 改成那个会话号，再用 `CreateProcessAsUser` 在 `winsta0\default` 上启动指定程序（默认 `cmd.exe`）。
 
 它不管令牌是哪儿来的：**拿令牌是 `lib\elevate-token.ps1` 一个人的事**。那个文件没有入口、没有 `param`，dot-source 之后只有 `Get-ITToken -Account self|ti` 一个函数，返回一个主令牌句柄；找不到进程、服务起不来、复制失败都只抛一句话，由调用方决定怎么报。两个文件之间传的是句柄，所以必须在同一个进程里跑——`elevate-desktop.ps1` 用 `.` 引入而不是另起一个脚本，句柄出了进程就没有意义了。
 
 分开写的理由不是篇幅：一段是"以谁的权限"，一段是"出现在谁的屏幕上"，改一边不会碰另一边。调试时也能只验一半——在 SYSTEM 下 dot-source 令牌库、打印句柄，就能确认令牌拿得到，不必先有桌面。
 
-「高级功能 → 3. SYSTEM 交互式命令提示符」不新造链路，也不占用提权层的一个入口：菜单里把「启动这个脚本」填进 `IT_ELEV_CMD`，其余交给 `:RunAsSystem`——任务、等待、输出、清理全是同一份代码。脚本打印一行就退出，所以主窗口照常拿到结果，控制台窗口在那之后才出现，不归这个窗口管。
+「高级功能 → 3. SYSTEM 用户界面」不新造链路，也不占用提权层的一个入口：菜单里把「启动这个脚本」填进 `IT_ELEV_CMD`，其余交给 `:RunAsSystem`——任务、等待、输出、清理全是同一份代码。脚本打印一行就退出，所以主窗口照常拿到结果，程序窗口在那之后才出现，不归这个窗口管。
+
+这个入口接受一个程序（留空即 `cmd.exe`），支持三种写法：整段是现存文件路径（含空格不用加引号）；现存文件路径后跟参数（按空格从左往右找第一个能命中现存文件的前缀当路径，余下当参数）；或者程序名（如 `notepad`、`cmd /k`），按当前目录、`System32`、`Windows`、`PATH` 的顺序查找，缺扩展名时补 `.exe`。找不到程序时输出 `[desk] program not found: ...`，不会启动别的进程。
+
+输入里不允许出现 `"`、`!`、`%`、`&`、`|`、`<`、`>`、`^`——双引号会截断 PowerShell 参数，百分号、感叹号、与号等会在批处理写运行器或命令行展开时被重新解释。校验由 PowerShell 直接读环境变量完成，批处理从不解析这段文字；`elevate-desktop.ps1` 收到后再查一遍。校验失败只停在提示页，不出警示、不写文件。
 
 #### TrustedInstaller：换一个令牌来源
 
@@ -470,6 +474,7 @@ ITToolBox.bat < nul
 - `IT_FS_RESTART=Y|N`：单独决定「重启资源管理器」这一步。只有 `Y` 才会真的重启 shell，无人值守默认走否
 - `IT_FS_DIRIN=路径`：代填文件工具的目录输入框；`IT_RN_OLDIN` / `IT_RN_NEWIN` 代填批量重命名的两段文字（`IT_RN_NEWIN` 设成空值也表示"删掉这段文字"）
 - `IT_NW_HOSTIN` / `IT_NW_PORTIN`：代填端口探测的主机与端口，省去两处 `set /p`
+- `IT_AD_APPIN=程序`：代填「高级功能 → SYSTEM 用户界面」的程序输入框，留空或不设则按未填处理（启动 cmd.exe）
 - 为什么行输入要专门做钩子：入口脚本用 `for /f` 跑 `chcp` 判断代码页，这一步会把重定向进来的 stdin 读空，`ITToolBox.bat < answers.txt` 因此拿不到任何一行。上面的 `*IN` 变量是给无键盘回归用的，交互运行时一个都不需要设
 - `IT_QUICK_DRYRUN=1`：快捷操作里所有启动动作只回显命令行，不真的打开程序；「一键蓝屏」也只回显将执行的命令
 - `IT_QUICK_CONFIRM=Y`：代答蓝屏的确认问题，供无头回归使用
